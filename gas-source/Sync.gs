@@ -210,6 +210,7 @@ function applyOne_(m, v) {
     if (v && m.ganti[v.toLowerCase()] !== undefined) v = m.ganti[v.toLowerCase()];
     else if (raw && m.ganti['*'] !== undefined) v = m.ganti['*']; // default untuk yang tidak cocok
   }
+  if (String(m.col || '').trim().toLowerCase() === 'jenis vendor' && v) v = normalizeRoleLabel_(v);
   return v;
 }
 
