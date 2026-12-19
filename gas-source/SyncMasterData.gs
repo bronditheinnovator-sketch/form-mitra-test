@@ -1,7 +1,8 @@
 
 /**
  * SyncMasterData.gs
- * Sheet Mitra -> Notion DB Role Mitra + DB Personil Mandor & Vendor.
+ * Sheet Mitra + konteks proyek dari Jawaban -> Notion DB Role Mitra + DB Personil Mandor & Vendor.
+ * Relasi proyek ditulis ke property `⚫ DB Proyek` tanpa menambah kolom Sheet.
  * Requires the existing helpers in Kode.gs and Sync.gs:
  * getProp_, openSheet_, notion_, queryAll_, prop_, plain_, readSinkron_, applyOne_, clearCache.
  *
@@ -265,6 +266,7 @@ function appendSubmissionMitraRows_(payload) {
       sh.getRange(start, phoneCol, add.length, 1).setNumberFormat('@');
       sh.getRange(start, 1, add.length, head.length).setValues(add);
     }
+    clearCache();
     return add.length;
   } finally {
     lock.releaseLock();
@@ -279,8 +281,8 @@ function getSubmissionMasterFailures_(payload) {
   head.forEach((h, i) => { col[masterNorm_(h)] = i; });
   const rows = sh.getRange(2, 1, sh.getLastRow() - 1, head.length).getDisplayValues();
   const failed = [];
+  const mapJenis = masterMapForMitra_()['jenis vendor'];
   (payload.mitra || []).forEach(m => {
-    const mapJenis = masterMapForMitra_()['jenis vendor'];
     const jenis = masterNorm_(m.tipe) === 'vendor' ? applyOne_(mapJenis, m.jenis) : '';
     const key = masterSubmissionKey_(m.nama, m.tipe, jenis, payload.lokasi, m.telp);
     const matches = rows.filter(row => masterSubmissionKey_(row[col.nama], row[col.tipe], row[col['jenis vendor']], row[col.lokasi], row[col['no telp']]) === key);
