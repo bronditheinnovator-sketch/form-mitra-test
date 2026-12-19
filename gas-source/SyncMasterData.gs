@@ -171,13 +171,27 @@ function masterBuildSubmissionProjectMap_() {
   [P.nama.name, P.tipe.name, P.jenis.name, P.lokasi.name, P.telp.name, P.proyek.name].forEach(k => {
     idx[k] = head.findIndex(h => h.toLowerCase() === k.toLowerCase());
   });
+  const masterSh = openSheet_(getProp_('SHEET_NAME') || 'Mitra');
+  const masterHead = masterSh.getRange(1, 1, 1, masterSh.getLastColumn()).getDisplayValues()[0].map(x => String(x).trim());
+  const mc = {};
+  masterHead.forEach((h, i) => { mc[masterNorm_(h)] = i; });
+  const pendingKeys = {};
+  if (masterSh.getLastRow() > 1) {
+    masterSh.getRange(2, 1, masterSh.getLastRow() - 1, masterHead.length).getDisplayValues().forEach(row => {
+      const status = String(row[mc[masterNorm_(MASTER_COL_SYNC)]] || '').trim();
+      if (status === 'OK') return;
+      const key = masterSubmissionKey_(row[mc.nama], row[mc.tipe], row[mc['jenis vendor']], row[mc.lokasi], row[mc['no telp']]);
+      pendingKeys[key] = true;
+    });
+  }
   const values = sh.getRange(2, 1, sh.getLastRow() - 1, head.length).getDisplayValues();
   const pending = [];
   values.forEach(row => {
     const get = k => idx[k] < 0 ? '' : String(row[idx[k]] || '').trim();
     const name = get(P.nama.name), tipe = get(P.tipe.name), jenis = get(P.jenis.name);
     const lokasi = get(P.lokasi.name), phone = get(P.telp.name), project = get(P.proyek.name);
-    if (name && tipe && project) pending.push({ key: masterSubmissionKey_(name, tipe, jenis, lokasi, phone), project: project });
+    const key = masterSubmissionKey_(name, tipe, jenis, lokasi, phone);
+    if (name && tipe && project && pendingKeys[key]) pending.push({ key: key, project: project });
   });
   if (!pending.length) return {};
 
@@ -193,6 +207,7 @@ function masterBuildSubmissionProjectMap_() {
     if (id && rec.projectIds.indexOf(id) < 0) rec.projectIds.push(id);
     if (!id && rec.missing.indexOf(item.project) < 0) rec.missing.push(item.project);
   });
+  Object.keys(out).forEach(key => { if (out[key].projectIds.length) out[key].missing = []; });
   return out;
 }
 
@@ -210,14 +225,23 @@ function appendSubmissionMitraRows_(payload) {
       if (col[k] === undefined) throw new Error('Kolom tab Mitra tidak ditemukan: ' + k);
     });
     const rows = sh.getLastRow() > 1 ? sh.getRange(2, 1, sh.getLastRow() - 1, head.length).getDisplayValues() : [];
-    const seen = {};
-    rows.forEach(row => seen[masterSubmissionKey_(row[col.nama], row[col.tipe], row[col['jenis vendor']], row[col.lokasi], row[col['no telp']])] = true);
-    const add = [];
+    const matchesByKey = {};
+    rows.forEach((row, i) => {
+      const key = masterSubmissionKey_(row[col.nama], row[col.tipe], row[col['jenis vendor']], row[col.lokasi], row[col['no telp']]);
+      (matchesByKey[key] = matchesByKey[key] || []).push(i + 2);
+    });
+    const add = [], statusCol = col[masterNorm_(MASTER_COL_SYNC)] + 1;
     (payload.mitra || []).forEach(m => {
       const tipe = String(m.tipe || '').trim();
       const jenis = masterNorm_(tipe) === 'vendor' ? String(m.jenis || '').trim() : '';
       const key = masterSubmissionKey_(m.nama, tipe, jenis, payload.lokasi, m.telp);
-      if (!m.nama || !tipe || seen[key]) return;
+      if (!m.nama || !tipe) return;
+      const existingRows = matchesByKey[key] || [];
+      if (existingRows.length) {
+        // Tandai ulang agar relasi proyek terbaru ikut diproses, tanpa membuat baris master duplikat.
+        existingRows.forEach(rn => sh.getRange(rn, statusCol).setValue('PENDING'));
+        return;
+      }
       const rec = {};
       rec[col.nama] = String(m.nama).trim();
       rec[col.tipe] = tipe;
@@ -229,7 +253,8 @@ function appendSubmissionMitraRows_(payload) {
       rec[col[masterNorm_(MASTER_COL_SYNC)]] = 'PENDING';
       const row = new Array(head.length).fill('');
       Object.keys(rec).forEach(i => { row[Number(i)] = rec[i]; });
-      add.push(row); seen[key] = true;
+      add.push(row);
+      matchesByKey[key] = [-1];
     });
     if (add.length) {
       const start = sh.getLastRow() + 1;
