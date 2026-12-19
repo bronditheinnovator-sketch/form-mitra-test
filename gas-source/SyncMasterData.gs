@@ -50,7 +50,7 @@ function masterRoleFromPage_(page, maps) {
     key: masterRoleKey_(tipe, jenis, lokasi) };
 }
 function masterTitleCase_(v) {
-  return String(v || '').replace(/\b([a-z])/g, ch => ch.toUpperCase());
+  return normalizeRoleLabel_(v);
 }
 function masterShortLocation_(lokasi) {
   const v = masterNorm_(lokasi);
@@ -86,12 +86,14 @@ function masterCreateRole_(title) {
 function masterGetRoleIndex_() {
   const maps = masterMapForMitra_();
   const pages = queryAll_(MASTER_DB_ROLE_ID);
-  const index = {};
+  const index = {}, byId = {};
   pages.forEach(p => {
     const r = masterRoleFromPage_(p, maps);
-    if (r && !index[r.key]) index[r.key] = r;
+    if (!r) return;
+    byId[r.id] = r;
+    if (!index[r.key]) index[r.key] = r;
   });
-  return { index: index, maps: maps };
+  return { index: index, byId: byId, maps: maps };
 }
 function masterExistingPersonIndex_() {
   const pages = queryAll_(MASTER_DB_MITRA_ID);
@@ -174,13 +176,21 @@ function syncMasterDataToNotion() {
   const existingPeople = masterExistingPersonIndex_();
   const groups = {};
   const rowMeta = [];
-  let rolesCreated = 0, peopleCreated = 0, peopleUpdated = 0, skipped = 0;
+  let rolesCreated = 0, peopleCreated = 0, peopleUpdated = 0, skipped = 0, labelsNormalized = 0;
   const errors = [];
 
   values.forEach((row, i) => {
     const name = String(row[col.nama] || '').trim();
     const tipe = String(row[col.tipe] || '').trim();
-    const jenis = String(row[col['jenis vendor']] || '').trim();
+    let jenis = String(row[col['jenis vendor']] || '').trim();
+    if (masterNorm_(tipe) === 'vendor' && jenis) {
+      const normalized = masterTitleCase_(jenis);
+      if (normalized !== jenis) {
+        jenis = normalized;
+        sh.getRange(i + 2, col['jenis vendor'] + 1).setValue(jenis);
+        labelsNormalized++;
+      }
+    }
     const lokasi = String(row[col.lokasi] || '').trim();
     const phone = String(row[col['no telp']] || '').trim();
     const oldPersonId = String(row[col[masterNorm_(MASTER_COL_PERSON_ID)]] || '').trim();
@@ -200,7 +210,8 @@ function syncMasterDataToNotion() {
 
     try {
       const key = masterRoleKey_(tipe, masterNorm_(tipe) === 'vendor' ? jenis : '', lokasi);
-      let role = roleIndex[key];
+      let role = oldRoleId && roleData.byId[oldRoleId] && roleData.byId[oldRoleId].key === key
+        ? roleData.byId[oldRoleId] : roleIndex[key];
       if (!role) {
         const title = masterRoleTitle_(tipe, jenis, lokasi, mapJenis);
         role = masterCreateRole_(title);
@@ -286,7 +297,8 @@ function syncMasterDataToNotion() {
   let out = 'Role baru: ' + rolesCreated +
     '\nMitra baru: ' + peopleCreated +
     '\nMitra diperbarui: ' + peopleUpdated +
-    '\nBaris dilewati: ' + skipped;
+    '\nBaris dilewati: ' + skipped +
+    '\nLabel Jenis Vendor dinormalisasi: ' + labelsNormalized;
   if (errors.length) out += '\n\nPerlu dicek:\n- ' + errors.slice(0, 8).join('\n- ');
   out += '\n\nCache form dibersihkan. Opsi form tetap dibaca dari tab Mitra.';
   return out;
