@@ -184,7 +184,7 @@ function syncMasterDataToNotion() {
     const tipe = String(row[col.tipe] || '').trim();
     let jenis = String(row[col['jenis vendor']] || '').trim();
     if (masterNorm_(tipe) === 'vendor' && jenis) {
-      const normalized = masterTitleCase_(jenis);
+      const normalized = applyOne_(mapJenis, jenis);
       if (normalized !== jenis) {
         jenis = normalized;
         sh.getRange(i + 2, col['jenis vendor'] + 1).setValue(jenis);
