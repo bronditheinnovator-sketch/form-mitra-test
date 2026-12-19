@@ -200,6 +200,9 @@ function processSubmissionQueue() {
 
 /** Dipanggil otomatis saat submission diterima; hanya satu trigger yang dipertahankan. */
 function ensureSubmissionWorkerTrigger_() {
+  const all = ScriptApp.getProjectTriggers();
+  // Hapus trigger lama per jam; worker baru menjadi satu-satunya jalur otomatis.
+  all.filter(t => t.getHandlerFunction() === 'syncJawaban').forEach(t => ScriptApp.deleteTrigger(t));
   const triggers = ScriptApp.getProjectTriggers().filter(t => t.getHandlerFunction() === 'processSubmissionQueue');
   if (!triggers.length) ScriptApp.newTrigger('processSubmissionQueue').timeBased().everyMinutes(1).create();
   else triggers.slice(1).forEach(t => ScriptApp.deleteTrigger(t));
