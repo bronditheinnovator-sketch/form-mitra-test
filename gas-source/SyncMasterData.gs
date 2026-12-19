@@ -1,0 +1,302 @@
+
+/**
+ * SyncMasterData.gs
+ * Sheet Mitra -> Notion DB Role Mitra + DB Personil Mandor & Vendor.
+ * Requires the existing helpers in Kode.gs and Sync.gs:
+ * getProp_, openSheet_, notion_, queryAll_, prop_, plain_, readSinkron_, applyOne_, clearCache.
+ *
+ * This file does NOT change Index.html or the existing form UI.
+ */
+
+const MASTER_DB_MITRA_ID = '1f5fcff5-17f1-80d5-bf57-d054134635ef';
+const MASTER_DB_ROLE_ID  = '406fcff5-17f1-806b-ac3e-ea75d6165f19';
+const MASTER_COL_PERSON_ID = 'ID Halaman Notion Mitra';
+const MASTER_COL_ROLE_ID = 'ID Halaman Notion Role';
+const MASTER_COL_SYNC = 'Status Sync Master';
+
+function masterNorm_(v) {
+  return String(v == null ? '' : v).trim().toLocaleLowerCase('id');
+}
+function masterDigits_(v) {
+  let d = String(v == null ? '' : v).replace(/\D/g, '');
+  if (d.indexOf('62') === 0) d = '0' + d.slice(2);
+  return d;
+}
+function masterTitle_(page, titleProp) {
+  return plain_(prop_(page, titleProp), () => '');
+}
+function masterMapForMitra_() {
+  const groups = readSinkron_();
+  const g = groups.find(x => x.tujuan === 'mitra' && x.dbId === MASTER_DB_MITRA_ID.replace(/-/g, ''));
+  if (!g) throw new Error('Pemetaan Mitra pada tab Sinkron tidak ditemukan.');
+  const byCol = {};
+  g.maps.forEach(m => { byCol[m.col.toLowerCase()] = m; });
+  ['tipe', 'jenis vendor', 'lokasi'].forEach(k => {
+    if (!byCol[k]) throw new Error('Pemetaan kolom ' + k + ' tidak ditemukan di tab Sinkron.');
+  });
+  return byCol;
+}
+function masterRoleKey_(tipe, jenis, lokasi) {
+  return [masterNorm_(tipe), masterNorm_(jenis), masterNorm_(lokasi)].join('|');
+}
+function masterRoleFromPage_(page, maps) {
+  const title = masterTitle_(page, 'Name');
+  if (!title) return null;
+  const tipe = applyOne_(maps['tipe'], title);
+  const jenis = applyOne_(maps['jenis vendor'], title);
+  const lokasi = applyOne_(maps['lokasi'], title);
+  if (!tipe) return null;
+  return { id: page.id, title: title, tipe: tipe, jenis: jenis, lokasi: lokasi,
+    key: masterRoleKey_(tipe, jenis, lokasi) };
+}
+function masterTitleCase_(v) {
+  return String(v || '').replace(/\b([a-z])/g, ch => ch.toUpperCase());
+}
+function masterShortLocation_(lokasi) {
+  const v = masterNorm_(lokasi);
+  if (v === 'bandung' || v === 'bdg') return 'Bdg';
+  if (v === 'jakarta' || v === 'jkt') return 'Jkt';
+  return String(lokasi || '').trim();
+}
+function masterRoleTitle_(tipe, jenis, lokasi, mapJenis) {
+  const t = String(tipe || '').trim();
+  const loc = masterShortLocation_(lokasi);
+  if (masterNorm_(t) === 'mandor') return 'Mandor Sipil' + (loc ? ' ' + loc : '');
+  const normalizedJenis = String(jenis || '').trim();
+  if (!normalizedJenis) throw new Error('Jenis Vendor kosong; role tidak dapat dibuat.');
+  // Reverse the existing Notion -> Sheet substitutions (e.g. Furniture -> Furnitur).
+  let notionJenis = normalizedJenis;
+  const replacements = mapJenis.ganti || {};
+  Object.keys(replacements).some(k => {
+    if (k !== '*' && masterNorm_(replacements[k]) === masterNorm_(normalizedJenis)) {
+      notionJenis = masterTitleCase_(k);
+      return true;
+    }
+    return false;
+  });
+  return notionJenis + (loc ? ' - ' + loc : '');
+}
+function masterCreateRole_(title) {
+  const page = notion_('post', 'pages', {
+    parent: { database_id: MASTER_DB_ROLE_ID },
+    properties: { Name: { title: [{ text: { content: title.slice(0, 2000) } }] } }
+  });
+  return { id: page.id, title: title };
+}
+function masterGetRoleIndex_() {
+  const maps = masterMapForMitra_();
+  const pages = queryAll_(MASTER_DB_ROLE_ID);
+  const index = {};
+  pages.forEach(p => {
+    const r = masterRoleFromPage_(p, maps);
+    if (r && !index[r.key]) index[r.key] = r;
+  });
+  return { index: index, maps: maps };
+}
+function masterExistingPersonIndex_() {
+  const pages = queryAll_(MASTER_DB_MITRA_ID);
+  const byName = {};
+  pages.forEach(p => {
+    const name = masterTitle_(p, 'Nama');
+    if (!name) return;
+    const phoneProp = prop_(p, 'Phone');
+    const phone = phoneProp && phoneProp.type === 'phone_number' ? phoneProp.phone_number || '' : '';
+    const rel = prop_(p, 'DB Role Mitra');
+    const roleIds = rel && rel.type === 'relation' ? rel.relation.map(x => x.id) : [];
+    const rec = { id: p.id, name: name, phone: phone, roleIds: roleIds };
+    const k = masterNorm_(name);
+    (byName[k] = byName[k] || []).push(rec);
+  });
+  return byName;
+}
+function masterMatchPerson_(byName, name, phone, roleId) {
+  const candidates = byName[masterNorm_(name)] || [];
+  if (phone) {
+    const digits = masterDigits_(phone);
+    return candidates.filter(p => p.phone && masterDigits_(p.phone) === digits);
+  }
+  // With no phone number, only match if the same name already has this role relation.
+  return candidates.filter(p => p.roleIds.indexOf(roleId) >= 0);
+}
+function masterCreatePerson_(group) {
+  const props = {
+    Nama: { title: [{ text: { content: group.name.slice(0, 2000) } }] },
+    'DB Role Mitra': { relation: group.roleIds.map(id => ({ id: id })) }
+  };
+  if (group.phone) props.Phone = { phone_number: group.phone };
+  const page = notion_('post', 'pages', {
+    parent: { database_id: MASTER_DB_MITRA_ID },
+    properties: props
+  });
+  return page.id;
+}
+function masterUpdatePerson_(group) {
+  const props = {
+    'DB Role Mitra': { relation: group.roleIds.map(id => ({ id: id })) }
+  };
+  if (group.name) props.Nama = { title: [{ text: { content: group.name.slice(0, 2000) } }] };
+  if (group.phone) props.Phone = { phone_number: group.phone };
+  notion_('patch', 'pages/' + group.pageId, { properties: props });
+  return group.pageId;
+}
+
+/**
+ * Run from the Form Mitra menu after adding/changing rows in the Mitra tab.
+ */
+function syncMasterDataToNotion() {
+  getProp_('NOTION_TOKEN', true);
+  const sh = openSheet_(getProp_('SHEET_NAME') || 'Mitra');
+  const lastRow = sh.getLastRow();
+  if (lastRow < 2) return 'Tab Mitra belum memiliki data.';
+
+  let lastCol = sh.getLastColumn();
+  let headers = sh.getRange(1, 1, 1, lastCol).getDisplayValues()[0].map(x => String(x).trim());
+  [MASTER_COL_PERSON_ID, MASTER_COL_ROLE_ID, MASTER_COL_SYNC].forEach(c => {
+  const existing = headers.findIndex(
+    h => String(h).trim().toLowerCase() === c.toLowerCase()
+  );
+
+  if (existing < 0) {
+    lastCol++;
+    sh.getRange(1, lastCol).setValue(c).setFontWeight('bold');
+    headers.push(c);
+  }
+  });
+  const col = {};
+  headers.forEach((h, i) => { col[masterNorm_(h)] = i; });
+  const required = ['nama', 'tipe', 'jenis vendor', 'lokasi', 'no telp'];
+  required.forEach(k => { if (col[k] === undefined) throw new Error('Kolom wajib tidak ditemukan di tab Mitra: ' + k); });
+
+  const values = sh.getRange(2, 1, lastRow - 1, headers.length).getDisplayValues();
+  const roleData = masterGetRoleIndex_();
+  const roleIndex = roleData.index;
+  const mapJenis = roleData.maps['jenis vendor'];
+  const existingPeople = masterExistingPersonIndex_();
+  const groups = {};
+  const rowMeta = [];
+  let rolesCreated = 0, peopleCreated = 0, peopleUpdated = 0, skipped = 0;
+  const errors = [];
+
+  values.forEach((row, i) => {
+    const name = String(row[col.nama] || '').trim();
+    const tipe = String(row[col.tipe] || '').trim();
+    const jenis = String(row[col['jenis vendor']] || '').trim();
+    const lokasi = String(row[col.lokasi] || '').trim();
+    const phone = String(row[col['no telp']] || '').trim();
+    const oldPersonId = String(row[col[masterNorm_(MASTER_COL_PERSON_ID)]] || '').trim();
+    const oldRoleId = String(row[col[masterNorm_(MASTER_COL_ROLE_ID)]] || '').trim();
+    const sheetRow = i + 2;
+
+    if (!name || !tipe) {
+      rowMeta.push({ row: sheetRow, personId: oldPersonId, roleId: oldRoleId, status: 'SKIP: Nama/Tipe kosong' });
+      skipped++;
+      return;
+    }
+    if (masterNorm_(tipe) === 'vendor' && !jenis) {
+      rowMeta.push({ row: sheetRow, personId: oldPersonId, roleId: oldRoleId, status: 'ERROR: Jenis Vendor kosong' });
+      skipped++;
+      return;
+    }
+
+    try {
+      const key = masterRoleKey_(tipe, masterNorm_(tipe) === 'vendor' ? jenis : '', lokasi);
+      let role = roleIndex[key];
+      if (!role) {
+        const title = masterRoleTitle_(tipe, jenis, lokasi, mapJenis);
+        role = masterCreateRole_(title);
+        role.tipe = tipe;
+        role.jenis = masterNorm_(tipe) === 'vendor' ? jenis : '';
+        role.lokasi = lokasi;
+        role.key = key;
+        roleIndex[key] = role;
+        rolesCreated++;
+        Utilities.sleep(350);
+      }
+
+      let personId = oldPersonId;
+      if (!personId) {
+        const matches = masterMatchPerson_(existingPeople, name, phone, role.id);
+        if (matches.length === 1) personId = matches[0].id;
+        else if (matches.length > 1) {
+          rowMeta.push({ row: sheetRow, personId: '', roleId: role.id, status: 'ERROR: Nama + telepon cocok ke beberapa halaman Notion; perlu cek manual' });
+          errors.push('Baris ' + sheetRow + ': identitas mitra ambigu (' + name + ').');
+          return;
+        }
+      }
+
+      const groupKey = personId ? 'id:' + personId : (phone ? 'new:' + masterNorm_(name) + '|' + masterDigits_(phone) : 'new:row:' + sheetRow);
+      let priorRoles = [];
+      if (personId) {
+        Object.keys(existingPeople).some(nm => {
+          const found = (existingPeople[nm] || []).find(p => p.id === personId);
+          if (found) { priorRoles = found.roleIds.slice(); return true; }
+          return false;
+        });
+      }
+
+      const group = groups[groupKey] || (groups[groupKey] = { pageId: personId, name: name, phone: phone, roleIds: priorRoles, rows: [] });
+      if (group.roleIds.indexOf(role.id) < 0) group.roleIds.push(role.id);
+      if (!group.phone && phone) group.phone = phone;
+      group.rows.push(sheetRow);
+      rowMeta.push({ row: sheetRow, groupKey: groupKey, roleId: role.id, status: 'PENDING' });
+    } catch (e) {
+      rowMeta.push({ row: sheetRow, personId: oldPersonId, roleId: '', status: 'ERROR: ' + String(e.message).slice(0, 220) });
+      errors.push('Baris ' + sheetRow + ': ' + e.message);
+    }
+  });
+
+  Object.keys(groups).forEach(k => {
+    const g = groups[k];
+    try {
+      const id = g.pageId ? masterUpdatePerson_(g) : masterCreatePerson_(g);
+      if (g.pageId) peopleUpdated++;
+      else peopleCreated++;
+      g.pageId = id;
+      g.rows.forEach(rn => {
+        const m = rowMeta.find(x => x.row === rn);
+        if (m) { m.personId = id; m.status = 'OK'; }
+      });
+      if (!existingPeople[masterNorm_(g.name)]) existingPeople[masterNorm_(g.name)] = [];
+      if (!existingPeople[masterNorm_(g.name)].some(p => p.id === id)) {
+        existingPeople[masterNorm_(g.name)].push({ id: id, name: g.name, phone: g.phone, roleIds: g.roleIds.slice() });
+      }
+      Utilities.sleep(350);
+    } catch (e) {
+      g.rows.forEach(rn => {
+        const m = rowMeta.find(x => x.row === rn);
+        if (m) m.status = 'ERROR: ' + String(e.message).slice(0, 220);
+      });
+      errors.push(g.name + ': ' + e.message);
+    }
+  });
+
+  const idPersonCol = col[masterNorm_(MASTER_COL_PERSON_ID)] + 1;
+  const idRoleCol = col[masterNorm_(MASTER_COL_ROLE_ID)] + 1;
+  const statusCol = col[masterNorm_(MASTER_COL_SYNC)] + 1;
+
+  rowMeta.forEach(m => {
+    const g = m.groupKey ? groups[m.groupKey] : null;
+    if (g && g.pageId) m.personId = g.pageId;
+    sh.getRange(m.row, idPersonCol).setValue(m.personId || '');
+    sh.getRange(m.row, idRoleCol).setValue(m.roleId || '');
+    sh.getRange(m.row, statusCol).setValue(m.status || '');
+  });
+
+  clearCache();
+  let out = 'Role baru: ' + rolesCreated +
+    '\nMitra baru: ' + peopleCreated +
+    '\nMitra diperbarui: ' + peopleUpdated +
+    '\nBaris dilewati: ' + skipped;
+  if (errors.length) out += '\n\nPerlu dicek:\n- ' + errors.slice(0, 8).join('\n- ');
+  out += '\n\nCache form dibersihkan. Opsi form tetap dibaca dari tab Mitra.';
+  return out;
+}
+
+function syncMasterDataMenu() {
+  const ui = SpreadsheetApp.getUi();
+  try {
+    ui.alert('Sync master data', syncMasterDataToNotion(), ui.ButtonSet.OK);
+  } catch (e) {
+    ui.alert('Sync master data gagal', e.message, ui.ButtonSet.OK);
+  }
+}
