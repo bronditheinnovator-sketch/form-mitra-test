@@ -348,6 +348,8 @@ function submit(){
     const failNames=r.failed.map(f=>f.nama);
     pending.forEach(m=>{if(!failNames.includes(m.nama.trim()))m.sent=true});
     S.busy=false;
+    S.queueReady = r.queued === true;
+    S.queueError = r.queueError || '';
     if(r.failed.length){S.err='Gagal mengirim: '+r.failed.map(f=>f.nama+' ('+f.error+')').join('; ')+'. Tekan kirim lagi untuk mengulang yang gagal.';render()}
     else go(4)
   }).withFailureHandler(e=>{S.busy=false;S.err=e.message;render()}).submitPenilaian(payload);
@@ -355,9 +357,10 @@ function submit(){
 
 /* 4. Selesai */
 function step4(){
-  return h('div',{},h('h1',{},'Terkirim'),
+  return h('div',{},h('h1',{},'Tersimpan'),
     h('p',{class:'sub'},`${active().length} penilaian untuk proyek ${S.proyek} sudah tersimpan.`),
-    h('button',{class:'p',onclick:()=>{S={step:1,penilai:S.penilai,proyek:'',lokasi:'',mitra:initMitra(),cur:null,err:'',busy:false};render()}},'Isi proyek lain'))
+    h('p',{class:S.queueReady?'sub':'err'},S.queueReady?'Sinkronisasi ke Notion berjalan otomatis di latar belakang.':(S.queueError||'Sinkronisasi otomatis belum terjadwal.')),
+    h('button',{class:'p',onclick:()=>{S={step:1,penilai:S.penilai,proyek:'',lokasi:'',mitra:initMitra(),cur:null,err:'',busy:false,queueReady:false,queueError:''};render()}},'Isi proyek lain'))
 }
 </script>
 </body>
