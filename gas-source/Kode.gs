@@ -405,11 +405,29 @@ function submitPenilaian(payload) {
   const baru = payload.mitra.filter(m => !m.sheetDone);
   if (baru.length) appendJawaban_(payload, baru, schema);
 
-  // Opsional: langsung kirim ke Notion. Kalau gagal, jawaban tetap aman di Sheet dan dicoba lagi di sync berikutnya.
+  // Master Mitra/Role dicatat di tab Mitra yang sudah ada. Idempotent: retry tidak menambah baris duplikat.
+  let masterAppendError = '';
+  try { appendSubmissionMitraRows_(payload); }
+  catch (e) { masterAppendError = e.message; console.error('Gagal menyiapkan master Mitra: ' + e.message); }
+
+  // Opsional: sync master lebih dulu (Role -> Mitra + relasi Proyek), baru kirim penilaian.
+  // Jika sync gagal, submission tetap aman di Sheet dan form dapat retry tanpa menggandakan baris Jawaban.
+  let failed = [];
   if (/^(ya|y|yes|true|1)$/i.test(getProp_('AUTO_SYNC_NOTION'))) {
-    try { syncJawaban(); } catch (e) { console.error('Auto sync Notion gagal: ' + e.message); }
+    if (!masterAppendError) {
+      try {
+        syncMasterDataToNotion();
+        failed = getSubmissionMasterFailures_(payload);
+      } catch (e) {
+        failed = payload.mitra.map(m => ({ nama: m.nama, error: e.message }));
+        console.error('Auto sync master Notion gagal: ' + e.message);
+      }
+    } else {
+      failed = payload.mitra.map(m => ({ nama: m.nama, error: masterAppendError }));
+    }
+    try { syncJawaban(); } catch (e) { console.error('Auto sync jawaban Notion gagal: ' + e.message); }
   }
-  return { ok: payload.mitra.length, failed: [] };
+  return { ok: payload.mitra.length - failed.length, failed: failed };
 }
 
 /* ---------- Setup awal: buat tab contoh (tidak menimpa tab yang sudah ada) ---------- */
