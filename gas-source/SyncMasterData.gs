@@ -166,6 +166,7 @@ function masterBuildSubmissionProjectMap_() {
   const sh = openSheet_(TAB_JAWABAN);
   if (sh.getLastRow() < 2) return {};
   const schema = getSchema_(), P = schema.props;
+  const mapJenis = masterMapForMitra_()['jenis vendor'];
   const head = sh.getRange(1, 1, 1, sh.getLastColumn()).getDisplayValues()[0].map(x => String(x).trim());
   const idx = {};
   [P.nama.name, P.tipe.name, P.jenis.name, P.lokasi.name, P.telp.name, P.proyek.name].forEach(k => {
@@ -188,7 +189,8 @@ function masterBuildSubmissionProjectMap_() {
   const pending = [];
   values.forEach(row => {
     const get = k => idx[k] < 0 ? '' : String(row[idx[k]] || '').trim();
-    const name = get(P.nama.name), tipe = get(P.tipe.name), jenis = get(P.jenis.name);
+    const name = get(P.nama.name), tipe = get(P.tipe.name), rawJenis = get(P.jenis.name);
+    const jenis = masterNorm_(tipe) === 'vendor' ? applyOne_(mapJenis, rawJenis) : rawJenis;
     const lokasi = get(P.lokasi.name), phone = get(P.telp.name), project = get(P.proyek.name);
     const key = masterSubmissionKey_(name, tipe, jenis, lokasi, phone);
     if (name && tipe && project && pendingKeys[key]) pending.push({ key: key, project: project });
@@ -239,7 +241,7 @@ function appendSubmissionMitraRows_(payload) {
       const existingRows = matchesByKey[key] || [];
       if (existingRows.length) {
         // Tandai ulang agar relasi proyek terbaru ikut diproses, tanpa membuat baris master duplikat.
-        existingRows.forEach(rn => sh.getRange(rn, statusCol).setValue('PENDING'));
+        existingRows.filter(rn => rn > 0).forEach(rn => sh.getRange(rn, statusCol).setValue('PENDING'));
         return;
       }
       const rec = {};
