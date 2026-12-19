@@ -47,7 +47,7 @@ select:disabled{background:var(--bg);color:var(--ink);-webkit-text-fill-color:va
 .err{color:var(--bad);font-size:14px;margin-top:12px}
 .hint{font-size:12px;color:var(--muted);display:flex;justify-content:space-between;margin-top:4px}
 .back{background:none;border:none;color:var(--muted);padding:0;margin-bottom:8px}
-.search-picker{position:relative;margin-top:8px}.search-results{border:1px solid var(--line);border-radius:8px;background:var(--surface);margin-top:6px;max-height:220px;overflow-y:auto;padding:4px}.search-option{display:block;width:100%;text-align:left;border:0;border-radius:6px;padding:10px;background:transparent}.search-option:hover{background:var(--bg)}.search-empty{padding:10px;color:var(--muted);font-size:13px}
+.search-picker{position:relative;margin-top:8px}.search-results{border:1px solid var(--line);border-radius:8px;background:var(--surface);margin-top:6px;max-height:220px;overflow-y:auto;padding:4px}.search-option{display:block;width:100%;text-align:left;border:0;border-radius:6px;padding:10px;background:transparent}.search-option:hover{background:var(--bg)}.search-option.manual-option{margin-top:4px;border:1px solid var(--accent);background:rgba(15,107,99,.08);color:var(--accent);font-weight:700}.search-option.manual-option:hover{background:rgba(15,107,99,.15)}.search-empty{padding:10px;color:var(--muted);font-size:13px}.manual-entry{margin-top:8px;padding:12px;border:1px solid var(--accent);border-radius:8px;background:var(--surface)}.manual-entry-title{font-size:14px;font-weight:700;color:var(--accent);margin-bottom:4px}.manual-entry-note{font-size:12px;color:var(--muted);margin-bottom:8px}.manual-entry input{margin-top:0}.manual-entry .back{margin-top:8px}
 </style>
 </head>
 <body>
@@ -98,9 +98,9 @@ let pendingMitraScrollId=null;
 let lastView='',savedListY=null;
 let preserveMitraScroll=false;
 // Baris template dikunci (jenis/tipe tidak bisa diubah) kecuali template punya locked:false.
-const newMitra=t=>({id:++uid,manual:false,lockTipe:!!(t&&t.tipe&&t.locked!==false),lockJenis:!!(t&&t.jenis&&t.locked!==false),tipe:(t&&t.tipe)||'',jenis:(t&&t.jenis)||'',custom:'',nama:'',telp:'',skor:{},catatan:'',rated:false,sent:false});
-// Baris template dari config. Baris dianggap terisi kalau nama atau telp diisi; baris kosong dilewati.
-const initMitra=()=>(CFG.template&&CFG.template.length?CFG.template:[{}]).map(t=>newMitra(t));
+const newMitra=(t,isTemplate=false)=>({id:++uid,template:!!isTemplate,manual:false,lockTipe:!!(t&&t.tipe&&t.locked!==false),lockJenis:!!(t&&t.jenis&&t.locked!==false),tipe:(t&&t.tipe)||'',jenis:(t&&t.jenis)||'',custom:'',nama:'',telp:'',skor:{},catatan:'',rated:false,sent:false});
+// Empat baris awal adalah template: boleh dikosongkan, tetapi tidak boleh dihapus.
+const initMitra=()=>(CFG.template&&CFG.template.length?CFG.template:[{}]).map((t,i)=>newMitra(t,i<4));
 const isFilled=m=>!!(m.nama.trim()||m.telp.trim());
 const active=()=>S.mitra.filter(isFilled);
 const jenisOf=m=>m.tipe==='Mandor'?'Mandor':(m.jenis==='Others'?m.custom.trim():m.jenis);
@@ -119,6 +119,7 @@ function go(step){S.step=step;S.err='';savedListY=null;render()}
 function error(){return S.err?h('div',{class:'err',role:'alert'},S.err):null}
 
 function render(){
+  const scrollY=window.scrollY;
   const view=S.step+':'+(S.cur==null?'':S.cur);
   const changed=view!==lastView;
   lastView=view;
@@ -136,8 +137,10 @@ function render(){
     const back=S.step===3&&S.cur==null&&savedListY!=null;
     window.scrollTo(0,back?savedListY:0);
     if(back)savedListY=null;
+  }else{
+    // Perubahan pilihan di halaman yang sama tidak boleh menggeser halaman ke atas.
+    window.scrollTo(0,scrollY);
   }
-  // Render ulang di halaman yang sama (pilih jenis, nama, dst.): posisi scroll dibiarkan.
 }
 
 /* Dropdown dengan pencarian untuk daftar proyek dan nama mitra. */
@@ -147,10 +150,10 @@ function searchPicker(items,selected,placeholder,onChoose){
   const results=h('div',{class:'search-results',role:'listbox',style:'display:none'});
   const update=()=>{
     const q=norm(input.value);
-    const matches=(items||[]).filter(item=>norm(item.label).includes(q)).slice(0,40);
+    const matches=(items||[]).filter(item=>item.manual||norm(item.label).includes(q)).slice(0,40);
     results.replaceChildren();
     if(!matches.length){results.append(h('div',{class:'search-empty'},'Tidak ada hasil yang cocok.'));}
-    else matches.forEach(item=>results.append(h('button',{type:'button',class:'search-option',role:'option',onclick:()=>onChoose(item.value)},item.label)));
+    else matches.forEach(item=>results.append(h('button',{type:'button',class:'search-option'+(item.manual?' manual-option':''),role:'option',onclick:()=>onChoose(item.value,item)},item.manual?'✎  '+item.label:item.label)));
     results.style.display='block';
   };
   input.addEventListener('focus',()=>{if(input.value===(selected||''))input.value='';update()});
@@ -159,20 +162,30 @@ function searchPicker(items,selected,placeholder,onChoose){
   return wrap;
 }
 
+function manualEntry(title,placeholder,value,note,onInput,onBack,backLabel){
+  return h('div',{class:'manual-entry'},
+    h('div',{class:'manual-entry-title'},title),
+    note?h('div',{class:'manual-entry-note'},note):null,
+    h('input',{placeholder,value:value||'',autocomplete:'off','aria-label':placeholder,oninput:onInput}),
+    onBack?h('button',{type:'button',class:'back',onclick:onBack},backLabel||'‹ Pilih dari daftar'):null
+  );
+}
+
 /* 1. Info proyek */
 function proyekField(){
   const list=CFG.projects||[];
-  if(!list.length)return [field('Nama proyek','proyek'),h('div',{class:'hint',style:'display:block'},'Daftar proyek kosong. Isi tab Proyek di Sheet untuk menampilkan pilihan.')];
-  const picker=searchPicker(list.map(p=>({label:p.nama,value:p.nama})),S.proyek,'Cari nama proyek...',v=>{
+  const back=()=>{S.proyekOther=false;S.proyek='';render()};
+  if(S.proyekOther||!list.length)return [h('label',{},'Nama proyek'),manualEntry('Nama proyek manual','Tulis nama proyek',S.proyek,list.length?'Isi nama proyek yang tidak tersedia di daftar.':'Daftar proyek kosong. Isi tab Proyek di Sheet untuk menampilkan pilihan.',e=>{S.proyek=e.target.value},list.length?back:null,'‹ Cari dari daftar proyek')];
+  const items=list.map(p=>({label:p.nama,value:p.nama}));
+  items.push({label:'Other (ketik manual)',value:'__manual',manual:true});
+  const picker=searchPicker(items,S.proyek,'Cari nama proyek...',v=>{
+    if(v==='__manual'){S.proyekOther=true;S.proyek='';render();return;}
     S.proyekOther=false;S.proyek=v;
     const p=list.find(x=>x.nama===v);
     if(p&&p.lokasi&&CFG.lokasi.includes(p.lokasi))S.lokasi=p.lokasi;
     render();
   });
-  return [h('label',{},'Nama proyek'),
-    S.proyekOther
-      ? h('div',{},h('input',{placeholder:'Nama proyek',value:S.proyek,style:'margin-top:8px','aria-label':'Nama proyek',oninput:e=>{S.proyek=e.target.value}}),h('button',{type:'button',class:'back',style:'margin-top:8px',onclick:()=>{S.proyekOther=false;S.proyek='';render()}},'‹ Cari dari daftar proyek'))
-      : [picker,h('button',{type:'button',class:'back',style:'margin-top:8px',onclick:()=>{S.proyekOther=true;S.proyek='';render()}},'Other (ketik manual)')]];
+  return [h('label',{},'Nama proyek'),picker];
 }
 function step1(){
   return h('div',{},
@@ -205,15 +218,13 @@ function namaField(m){
   if(!m.tipe||(m.tipe==='Vendor'&&!m.jenis))return h('input',{placeholder:'Pilih jenis dulu',disabled:'',style:st});
   const why=!list.length&&!(m.tipe==='Vendor'&&m.jenis==='Others')
     ?(CFG.mitraErr?'Tab Mitra tidak terbaca: '+CFG.mitraErr:'Tidak ada nama '+m.tipe+(m.tipe==='Vendor'?' '+m.jenis:'')+' untuk lokasi '+S.lokasi+' di tab Mitra (atau semua sudah dipakai). Ketik manual.'):null;
-  if(!list.length||m.manual)return h('div',{},
-    h('input',{placeholder:m.tipe==='Mandor'?'Nama mandor':'Nama mitra',value:m.nama,style:st,oninput:e=>{m.nama=e.target.value}}),
-    why?h('div',{class:'hint',style:'display:block'},why):null,
-    list.length?h('button',{type:'button',class:'back',style:'margin-top:6px',onclick:()=>{m.manual=false;m.nama='';m.telp='';render()}},'‹ Cari dari daftar'):null);
-  return h('div',{},
-    searchPicker(list.map(r=>({label:r.nama,value:r.nama})),m.nama,m.tipe==='Mandor'?'Cari nama mandor...':'Cari nama mitra...',v=>{
-      const r=list.find(x=>x.nama===v);m.nama=r?r.nama:'';m.telp=(r&&r.telp)?r.telp:'';render();
-    }),
-    h('button',{type:'button',class:'back',style:'margin-top:6px',onclick:()=>{m.manual=true;m.nama='';m.telp='';render()}},'Lainnya (ketik manual)'));
+  if(!list.length||m.manual)return manualEntry('Nama mitra manual',m.tipe==='Mandor'?'Tulis nama mandor':'Tulis nama mitra',m.nama,why||'Nama ini tidak dipilih dari daftar mitra.',e=>{m.nama=e.target.value},list.length?()=>{m.manual=false;m.nama='';m.telp='';render()}:null,'‹ Cari dari daftar');
+  const items=list.map(r=>({label:r.nama,value:r.nama}));
+  items.push({label:'Lainnya (ketik manual)',value:'__manual',manual:true});
+  return searchPicker(items,m.nama,m.tipe==='Mandor'?'Cari nama mandor...':'Cari nama mitra...',v=>{
+    if(v==='__manual'){m.manual=true;m.nama='';m.telp='';render();return;}
+    const r=list.find(x=>x.nama===v);m.nama=r?r.nama:'';m.telp=(r&&r.telp)?r.telp:'';render();
+  });
 }
 // Nomor dari tab Mitra untuk nama yang dipilih dari daftar (kosong kalau mitra custom / nomor belum ada).
 function telpRef(m){
@@ -239,18 +250,18 @@ function step2(){
       h('select',{'aria-label':'Jenis mitra',disabled:m.lockTipe?'':null,onchange:e=>{Object.assign(m,{tipe:e.target.value,jenis:'',custom:'',nama:'',telp:'',manual:false});render()}},
         h('option',{value:''},'Pilih jenis mitra'),
         ['Vendor','Mandor'].map(t=>h('option',{value:t,selected:m.tipe===t?'':null},t))),
-      S.mitra.length>1&&!m.lockTipe?h('button',{class:'x',type:'button','aria-label':'Hapus mitra',onclick:()=>{
+      S.mitra.length>1&&!m.template?h('button',{class:'x',type:'button','aria-label':'Hapus mitra',onclick:()=>{
         const nextMitra=S.mitra[i+1]||S.mitra[i-1];
         pendingMitraScrollId=nextMitra?nextMitra.id:null;
         preserveMitraScroll=!nextMitra;
         S.mitra.splice(i,1);
         render();
       }},'Hapus'):null),
-    m.tipe==='Vendor'?h('select',{'aria-label':'Jenis vendor',style:'margin-top:8px',disabled:m.lockJenis?'':null,onchange:e=>{Object.assign(m,{jenis:e.target.value,nama:'',telp:'',manual:false});render()}},
-      h('option',{value:''},'Pilih jenis vendor'),
-      CFG.jenis.map(j=>h('option',{value:j,selected:m.jenis===j?'':null},j)),
-      h('option',{value:'Others',selected:m.jenis==='Others'?'':null},'Others…')):null,
-    m.tipe==='Vendor'&&m.jenis==='Others'?h('input',{placeholder:'Tulis jenis vendor',value:m.custom,style:'margin-top:8px',oninput:e=>{m.custom=e.target.value}}):null,
+    m.tipe==='Vendor'&&!m.lockJenis?searchPicker(
+      (CFG.jenis||[]).filter(j=>norm(j)!=='others').map(j=>({label:j,value:j})).concat([{label:'Other (ketik manual)',value:'Others',manual:true}]),
+      m.jenis==='Others'?'Other (ketik manual)':m.jenis,'Cari jenis vendor...',v=>{Object.assign(m,{jenis:v,nama:'',telp:'',manual:false,custom:''});render()}
+    ):m.tipe==='Vendor'&&m.lockJenis?h('input',{value:m.jenis,disabled:'',style:'margin-top:8px','aria-label':'Jenis vendor'}):null,
+    m.tipe==='Vendor'&&m.jenis==='Others'?manualEntry('Jenis vendor manual','Tulis jenis vendor',m.custom,'Masukkan jenis vendor yang belum tersedia di daftar.',e=>{m.custom=e.target.value},()=>{Object.assign(m,{jenis:'',custom:'',nama:'',telp:'',manual:false});render()},'‹ Pilih dari daftar'):null,
     namaField(m),
     phoneBlock(m)
   ));
