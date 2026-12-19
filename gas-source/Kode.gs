@@ -320,7 +320,9 @@ function appendJawaban_(payload, mitra, schema) {
       rec[P.tipe.name] = m.tipe;
       rec[P.jenis.name] = m.tipe === 'Mandor'? 'Mandor Sipil': (m.jenis || '');
       rec[P.telp.name] = m.telp;
-      rec[P.catatan.name] = m.catatan || '';\n      rec[COL_STATUS] = 'PENDING';\n      rec[COL_PAGE] = '';
+      rec[P.catatan.name] = m.catatan || '';
+      rec[COL_STATUS] = 'PENDING';
+      rec[COL_PAGE] = '';
       (schema.form[m.tipe] || []).forEach(q => {
         const v = (m.skor || {})[q.id];
         if (v === undefined || v === '') return;
