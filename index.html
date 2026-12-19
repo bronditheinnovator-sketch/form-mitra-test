@@ -98,7 +98,7 @@ let pendingMitraScrollId=null;
 let lastView='',savedListY=null;
 let preserveMitraScroll=false;
 // Baris template dikunci (jenis/tipe tidak bisa diubah) kecuali template punya locked:false.
-const newMitra=(t,isTemplate=false)=>({id:++uid,template:!!isTemplate,manual:false,lockTipe:!!(t&&t.tipe&&t.locked!==false),lockJenis:!!(t&&t.jenis&&t.locked!==false),tipe:(t&&t.tipe)||'',jenis:(t&&t.jenis)||'',custom:'',nama:'',telp:'',skor:{},catatan:'',rated:false,sent:false});
+const newMitra=(t,isTemplate=false)=>({id:++uid,template:!!isTemplate,manual:false,lockTipe:!!(t&&t.tipe&&t.locked!==false),lockJenis:!!(t&&t.jenis&&t.locked!==false),tipe:(t&&t.tipe)||'',jenis:(t&&t.jenis)||'',roleId:'',custom:'',nama:'',telp:'',skor:{},catatan:'',rated:false,sent:false});
 // Empat baris awal adalah template: boleh dikosongkan, tetapi tidak boleh dihapus.
 const initMitra=()=>(CFG.template&&CFG.template.length?CFG.template:[{}]).map((t,i)=>newMitra(t,i<4));
 const isFilled=m=>!!(m.nama.trim()||m.telp.trim());
@@ -106,6 +106,19 @@ const active=()=>S.mitra.filter(isFilled);
 const jenisOf=m=>m.tipe==='Mandor'?'Mandor':(m.jenis==='Others'?m.custom.trim():m.jenis);
 const labelOf=m=>m.tipe==='Mandor'?'Mandor':'Vendor · '+jenisOf(m);
 const qsOf=m=>CFG.form[m.tipe]||[];
+const vendorRoleOptions=()=>{
+  const roles=(CFG.jenis||[]), loc=norm(S.lokasi), applicable=roles.filter(r=>!r.lokasi||!loc||norm(r.lokasi)===loc);
+  const chosen={};
+  applicable.forEach(r=>{const key=norm(r.label);if(!chosen[key]||(!chosen[key].lokasi&&r.lokasi))chosen[key]=r;});
+  return Object.values(chosen).sort((a,b)=>a.label.localeCompare(b.label,'id'));
+};
+const resolveVendorRole=label=>{
+  const matches=(CFG.jenis||[]).filter(r=>norm(r.label)===norm(label));
+  return matches.find(r=>norm(r.lokasi)===norm(S.lokasi))||matches.find(r=>!r.lokasi)||matches[0]||null;
+};
+const refreshRoleIds=()=>S.mitra.forEach(m=>{
+  if(m.tipe==='Vendor'&&m.jenis&&m.jenis!=='Others'){const role=resolveVendorRole(m.jenis);m.roleId=role?role.id:'';}
+});
 
 google.script.run.withSuccessHandler(c=>{CFG=c;S.mitra=initMitra();render()}).withFailureHandler(e=>{$app.textContent='Gagal memuat: '+e.message}).getConfig();
 
@@ -183,6 +196,7 @@ function proyekField(){
     S.proyekOther=false;S.proyek=v;
     const p=list.find(x=>x.nama===v);
     if(p&&p.lokasi&&CFG.lokasi.includes(p.lokasi))S.lokasi=p.lokasi;
+    refreshRoleIds();
     render();
   });
   return [h('label',{},'Nama proyek'),picker];
@@ -194,7 +208,7 @@ function step1(){
     field('Nama Anda','penilai'),
     proyekField(),
     h('label',{for:'f_lokasi'},'Lokasi proyek'),
-    h('select',{id:'f_lokasi',onchange:e=>{S.lokasi=e.target.value}},
+    h('select',{id:'f_lokasi',onchange:e=>{S.lokasi=e.target.value;refreshRoleIds();render()}},
       h('option',{value:''},'Pilih lokasi'),
       CFG.lokasi.map(l=>h('option',{value:l,selected:S.lokasi===l?'':null},l))),
     error(),
@@ -258,10 +272,13 @@ function step2(){
         render();
       }},'Hapus'):null),
     m.tipe==='Vendor'&&!m.lockJenis?searchPicker(
-      (CFG.jenis||[]).filter(j=>norm(j)!=='others').map(j=>({label:j,value:j})).concat([{label:'Other (ketik manual)',value:'Others',manual:true}]),
-      m.jenis==='Others'?'Other (ketik manual)':m.jenis,'Cari jenis vendor...',v=>{Object.assign(m,{jenis:v,nama:'',telp:'',manual:false,custom:''});render()}
+      vendorRoleOptions().map(role=>({label:role.label,value:role})).concat([{label:'Other (ketik manual)',value:'Others',manual:true}]),
+      m.jenis==='Others'?'Other (ketik manual)':m.jenis,'Cari jenis vendor...',v=>{
+        const role=typeof v==='object'?v:null;
+        Object.assign(m,{jenis:role?role.label:v,roleId:role?role.id:'',nama:'',telp:'',manual:false,custom:''});render();
+      }
     ):m.tipe==='Vendor'&&m.lockJenis?h('input',{value:m.jenis,disabled:'',style:'margin-top:8px','aria-label':'Jenis vendor'}):null,
-    m.tipe==='Vendor'&&m.jenis==='Others'?manualEntry('Jenis vendor manual','Tulis jenis vendor',m.custom,'Masukkan jenis vendor yang belum tersedia di daftar.',e=>{m.custom=e.target.value},()=>{Object.assign(m,{jenis:'',custom:'',nama:'',telp:'',manual:false});render()},'‹ Pilih dari daftar'):null,
+    m.tipe==='Vendor'&&m.jenis==='Others'?manualEntry('Jenis vendor manual','Tulis jenis vendor',m.custom,'Masukkan jenis vendor yang belum tersedia di daftar.',e=>{m.custom=e.target.value},()=>{Object.assign(m,{jenis:'',roleId:'',custom:'',nama:'',telp:'',manual:false});render()},'‹ Pilih dari daftar'):null,
     namaField(m),
     phoneBlock(m)
   ));
