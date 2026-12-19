@@ -89,7 +89,7 @@ function getConfig() {
 }
 
 function clearCache() {
-  CacheService.getScriptCache().removeAll(['schema', 'mitraRef', 'proyek', 'jenisVendorRole']);
+  CacheService.getScriptCache().removeAll(['schema', 'mitraRef', 'proyek', 'jenisVendorRole', 'jenisVendorRoleV2']);
 }
 
 /* ---------- Baca Sheet ---------- */
@@ -181,7 +181,7 @@ function roleDisplayLabel_(title) {
   return normalizeRoleLabel_(base);
 }
 function getJenisVendor_() {
-  const cache = CacheService.getScriptCache(), hit = cache.get('jenisVendorRole');
+  const cache = CacheService.getScriptCache(), hit = cache.get('jenisVendorRoleV2');
   if (hit) return JSON.parse(hit);
   const token = getProp_('NOTION_TOKEN', true), databaseId = '406fcff5-17f1-806b-ac3e-ea75d6165f19';
   let results = [], hasMore = true, startCursor = null;
@@ -208,7 +208,7 @@ function getJenisVendor_() {
     if (seen[role.id]) return false;
     seen[role.id] = true; return true;
   }).sort((a, b) => a.label.localeCompare(b.label, 'id') || a.lokasi.localeCompare(b.lokasi, 'id'));
-  cache.put('jenisVendorRole', JSON.stringify(roles), 300);
+  cache.put('jenisVendorRoleV2', JSON.stringify(roles), 300);
   return roles;
 }
 
