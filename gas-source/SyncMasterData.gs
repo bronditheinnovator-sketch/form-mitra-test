@@ -226,6 +226,7 @@ function appendSubmissionMitraRows_(payload) {
     ['nama', 'tipe', 'jenis vendor', 'lokasi', 'no telp', masterNorm_(MASTER_COL_PERSON_ID), masterNorm_(MASTER_COL_ROLE_ID), masterNorm_(MASTER_COL_SYNC)].forEach(k => {
       if (col[k] === undefined) throw new Error('Kolom tab Mitra tidak ditemukan: ' + k);
     });
+    const mapJenis = masterMapForMitra_()['jenis vendor'];
     const rows = sh.getLastRow() > 1 ? sh.getRange(2, 1, sh.getLastRow() - 1, head.length).getDisplayValues() : [];
     const matchesByKey = {};
     rows.forEach((row, i) => {
@@ -235,7 +236,7 @@ function appendSubmissionMitraRows_(payload) {
     const add = [], statusCol = col[masterNorm_(MASTER_COL_SYNC)] + 1;
     (payload.mitra || []).forEach(m => {
       const tipe = String(m.tipe || '').trim();
-      const jenis = masterNorm_(tipe) === 'vendor' ? String(m.jenis || '').trim() : '';
+      const jenis = masterNorm_(tipe) === 'vendor' ? applyOne_(mapJenis, String(m.jenis || '').trim()) : '';
       const key = masterSubmissionKey_(m.nama, tipe, jenis, payload.lokasi, m.telp);
       if (!m.nama || !tipe) return;
       const existingRows = matchesByKey[key] || [];
@@ -279,7 +280,8 @@ function getSubmissionMasterFailures_(payload) {
   const rows = sh.getRange(2, 1, sh.getLastRow() - 1, head.length).getDisplayValues();
   const failed = [];
   (payload.mitra || []).forEach(m => {
-    const jenis = masterNorm_(m.tipe) === 'vendor' ? m.jenis : '';
+    const mapJenis = masterMapForMitra_()['jenis vendor'];
+    const jenis = masterNorm_(m.tipe) === 'vendor' ? applyOne_(mapJenis, m.jenis) : '';
     const key = masterSubmissionKey_(m.nama, m.tipe, jenis, payload.lokasi, m.telp);
     const matches = rows.filter(row => masterSubmissionKey_(row[col.nama], row[col.tipe], row[col['jenis vendor']], row[col.lokasi], row[col['no telp']]) === key);
     const status = matches.length ? String(matches[matches.length - 1][col[masterNorm_(MASTER_COL_SYNC)]] || '') : 'ERROR: Baris master tidak ditemukan';
