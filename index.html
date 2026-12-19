@@ -1,0 +1,336 @@
+<!DOCTYPE html>
+<html>
+<head>
+<base target="_top">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Form Penilaian Mitra</title>
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#f5f6f3;--surface:#fff;--ink:#1d2a2c;--muted:#66767a;--line:#d9dfdc;--accent:#0f6b63;--accent-ink:#fff;--bad:#b3402a;--ok:#2f7d4f}
+@media (prefers-color-scheme:dark){:root{--bg:#141b1c;--surface:#1c2527;--ink:#e8eeec;--muted:#93a3a6;--line:#2e3b3d;--accent:#3fb3a6;--accent-ink:#0b1415;--bad:#e0745e;--ok:#5fc08a}}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%;text-size-adjust:100%;overflow-x:hidden}
+body{margin:0;min-width:0;overflow-x:hidden;overflow-wrap:anywhere;background:var(--bg);color:var(--ink);font:16px/1.5 'Plus Jakarta Sans',system-ui,sans-serif}
+main{width:100%;max-width:560px;margin:0 auto;padding:16px max(16px,env(safe-area-inset-right)) calc(80px + env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left))}
+h1{font-size:22px;margin:8px 0 4px}
+.form-title{font-size:25px;font-weight:700;line-height:1.25;margin:8px 0 18px;color:var(--ink)}
+.section-title{font-size:18px;font-weight:700;color:var(--ink);margin:0 0 4px}
+h2{font-size:15px;margin:24px 0 8px;color:var(--muted);font-weight:500}
+.sub{color:var(--muted);margin:0 0 20px;font-size:14px}
+.steps{display:flex;gap:6px;margin:0 0 16px}
+.steps i{flex:1;height:4px;border-radius:2px;background:var(--line)}
+.steps i.on{background:var(--accent)}
+label{display:block;font-weight:500;font-size:14px;margin:14px 0 6px}
+input,select,textarea{width:100%;max-width:100%;min-width:0;padding:11px 12px;border:1px solid var(--line);border-radius:8px;background:var(--surface);color:var(--ink);font:inherit}
+input:focus,select:focus,textarea:focus,button:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:14px;margin:0 0 12px}
+.row{display:flex;gap:8px;align-items:center}
+.row>*{flex:1;min-width:0}.row>.x{flex:none}
+button{font:inherit;cursor:pointer;border-radius:8px;border:1px solid var(--line);background:var(--surface);color:var(--ink);padding:10px 14px}
+button.p{background:var(--accent);color:var(--accent-ink);border-color:var(--accent);font-weight:700;width:100%;margin-top:20px}
+input[readonly]{background:var(--bg);cursor:default}
+.envbar{position:sticky;top:0;z-index:50;background:#b3402a;color:#fff;text-align:center;font:700 12px/1 system-ui,sans-serif;padding:7px 8px;letter-spacing:.02em}
+button:disabled{opacity:.45;cursor:not-allowed}
+select:disabled{background:var(--bg);color:var(--ink);-webkit-text-fill-color:var(--ink);opacity:1;cursor:not-allowed}
+.x{color:var(--bad);padding:8px 10px}
+.item{display:flex;justify-content:space-between;align-items:center;width:100%;text-align:left;margin:0 0 8px}
+.item>span:first-child{min-width:0;flex:1}.item .tag{flex:none;margin-left:10px}
+.item small{color:var(--muted);display:block}
+.tag{font-size:13px;font-weight:700}.tag.done{color:var(--ok)}.tag.todo{color:var(--muted)}
+.scale{display:flex;gap:6px}
+.scale button{flex:1;padding:10px 0}
+.scale button.sel{background:var(--accent);color:var(--accent-ink);border-color:var(--accent);font-weight:700}
+.opts{display:flex;flex-direction:column;gap:6px}
+.opts button{text-align:left;white-space:normal;line-height:1.4}
+@media (max-width:380px){h1{font-size:20px}.form-title{font-size:22px}button{padding:10px 12px}}
+.opts button.sel{background:var(--accent);color:var(--accent-ink);border-color:var(--accent);font-weight:700}
+.err{color:var(--bad);font-size:14px;margin-top:12px}
+.hint{font-size:12px;color:var(--muted);display:flex;justify-content:space-between;margin-top:4px}
+.back{background:none;border:none;color:var(--muted);padding:0;margin-bottom:8px}
+.search-picker{position:relative;margin-top:8px}.search-results{border:1px solid var(--line);border-radius:8px;background:var(--surface);margin-top:6px;max-height:220px;overflow-y:auto;padding:4px}.search-option{display:block;width:100%;text-align:left;border:0;border-radius:6px;padding:10px;background:transparent}.search-option:hover{background:var(--bg)}.search-empty{padding:10px;color:var(--muted);font-size:13px}
+</style>
+</head>
+<body>
+<main id="app"></main>
+<script>
+/* Backend. Urutan: (1) di dalam Apps Script -> google.script.run
+   (2) API_URL terisi -> fetch ke Web App (untuk hosting di luar Apps Script, aman untuk browser dengan banyak akun Google)
+   (3) lainnya -> mode preview dengan data tiruan (tidak mengirim apa pun). */
+const ENV_LABEL='TEST'; // isi "TEST" di salinan uji: judul tab diberi awalan dan muncul pita peringatan di atas halaman
+if(ENV_LABEL){
+  document.title='['+ENV_LABEL+'] '+document.title;
+  const bar=document.createElement('div');bar.className='envbar';bar.textContent='MODE '+ENV_LABEL+' – data tidak masuk ke sistem utama';
+  document.body.prepend(bar);
+}
+const API_URL='https://script.google.com/macros/s/AKfycbwWaL9BkwrZsc4fIC8S8ZzCja9jrTYYimWjlIs_3LqNoD3l5q812A9edU9NtsoFMDG4Tw/exec'; // isi dengan URL Web App berakhiran /exec kalau halaman ini dihosting di luar Apps Script
+if(typeof google==='undefined'||!google.script){
+  const MOCK_CFG={jenis:['Furnitur','Las Besi','Kusen Aluminium'],lokasi:['Jakarta','Bandung'],mitraRef:[{nama:'Rifai',tipe:'Vendor',jenis:'Furnitur',lokasi:'Jakarta',telp:'0811111'},{nama:'Reza',tipe:'Vendor',jenis:'Furnitur',lokasi:'Bandung',telp:'0822222'},{nama:'Asep',tipe:'Vendor',jenis:'Las Besi',lokasi:'',telp:''},{nama:'EE Sanusi',tipe:'Mandor',jenis:'',lokasi:'Bandung',telp:'0833333'}],mitraErr:'',template:[{tipe:'Mandor'},{tipe:'Vendor',jenis:'Furnitur'},{tipe:'Vendor',jenis:'Las Besi'},{tipe:'Vendor',jenis:'Kusen Aluminium'}],projects:[{nama:'Contoh Proyek A',lokasi:'Jakarta'},{nama:'Contoh Proyek B',lokasi:'Bandung'}],
+      form:{Mandor:[{id:'Status Penyelesaian',label:'Status Penyelesaian Proyek',type:'choice',options:['Selesai','Berhenti (Karena mengundurkan diri)']},{id:'Komunikasi dan Respons',label:'Komunikasi dan Respons',type:'scale',desc:'Bagaimana cara komunikasi dengan tim RB',hint:'1 = sulit dipahami; 5 = mudah dipahami; X = tidak tahu/ingat'}],Vendor:[{id:'Status Penyelesaian',label:'Status Penyelesaian Proyek',type:'choice',options:['Selesai','Berhenti (Karena mengundurkan diri)']},{id:'Komunikasi dan Respons',label:'Komunikasi dan Respons',type:'scale',hint:'1 = sulit dipahami; 5 = mudah dipahami; X = tidak tahu/ingat'}]}};
+  const apiCall=async(name,args)=>{
+    try{
+      let res;
+      if(name==='getConfig')res=await fetch(API_URL+(API_URL.includes('?')?'&':'?')+'action=config');
+      else if(name==='submitPenilaian')res=await fetch(API_URL,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({action:'submit',payload:args[0]})});
+      else throw new Error('Aksi tidak dikenal: '+name);
+      const j=await res.json();
+      if(!j.ok)throw new Error(j.error||'Gagal');
+      return j.data;
+    }catch(e){
+      throw (e instanceof TypeError)?new Error('Tidak bisa terhubung ke server. Periksa koneksi internet lalu coba lagi.'):e;
+    }
+  };
+  const mockCall=async(name,args)=>{
+    await new Promise(r=>setTimeout(r,name==='getConfig'?200:500));
+    if(name==='getConfig')return MOCK_CFG;
+    console.log('Payload (mock):',args[0]);return {ok:args[0].mitra.length,failed:[]};
+  };
+  if(!API_URL)console.warn('Mode preview: tidak ada google.script.run dan API_URL kosong, memakai data tiruan.');
+  const mk=(ok,fail)=>new Proxy({},{get:(_,k)=>k==='withSuccessHandler'?f=>mk(f,fail):k==='withFailureHandler'?f=>mk(ok,f):(...a)=>{
+    (API_URL?apiCall:mockCall)(k,a).then(r=>ok&&ok(r)).catch(e=>fail?fail(e):console.error(e));
+  }});
+  window.google={script:{run:mk()}};
+}
+const h=(t,a={},...c)=>{const e=document.createElement(t);for(const k in a){if(k.startsWith('on'))e.addEventListener(k.slice(2),a[k]);else if(k==='class')e.className=a[k];else if(k==='value')e.value=a[k];else if(a[k]!==false&&a[k]!=null)e.setAttribute(k,a[k])}c.flat(Infinity).forEach(x=>{if(x!=null&&x!==false)e.append(x)});return e};
+const $app=document.getElementById('app');
+let CFG=null,S={step:1,penilai:'',proyek:'',lokasi:'',mitra:[],cur:null,err:'',busy:false};
+let uid=0;
+let pendingMitraScrollId=null;
+let lastView='',savedListY=null;
+let preserveMitraScroll=false;
+// Baris template dikunci (jenis/tipe tidak bisa diubah) kecuali template punya locked:false.
+const newMitra=t=>({id:++uid,manual:false,lockTipe:!!(t&&t.tipe&&t.locked!==false),lockJenis:!!(t&&t.jenis&&t.locked!==false),tipe:(t&&t.tipe)||'',jenis:(t&&t.jenis)||'',custom:'',nama:'',telp:'',skor:{},catatan:'',rated:false,sent:false});
+// Baris template dari config. Baris dianggap terisi kalau nama atau telp diisi; baris kosong dilewati.
+const initMitra=()=>(CFG.template&&CFG.template.length?CFG.template:[{}]).map(t=>newMitra(t));
+const isFilled=m=>!!(m.nama.trim()||m.telp.trim());
+const active=()=>S.mitra.filter(isFilled);
+const jenisOf=m=>m.tipe==='Mandor'?'Mandor':(m.jenis==='Others'?m.custom.trim():m.jenis);
+const labelOf=m=>m.tipe==='Mandor'?'Mandor':'Vendor · '+jenisOf(m);
+const qsOf=m=>CFG.form[m.tipe]||[];
+
+google.script.run.withSuccessHandler(c=>{CFG=c;S.mitra=initMitra();render()}).withFailureHandler(e=>{$app.textContent='Gagal memuat: '+e.message}).getConfig();
+
+function bar(){return h('div',{class:'steps'},[1,2,3].map(n=>h('i',{class:n<=S.step?'on':''})))}
+function field(label,key,opts={}){
+  const id='f_'+key;
+  return [h('label',{for:id},label),
+    h('input',{id,value:S[key],placeholder:opts.ph||'',list:opts.list||null,autocomplete:'off',oninput:e=>{S[key]=e.target.value}})]
+}
+function go(step){S.step=step;S.err='';savedListY=null;render()}
+function error(){return S.err?h('div',{class:'err',role:'alert'},S.err):null}
+
+function render(){
+  const view=S.step+':'+(S.cur==null?'':S.cur);
+  const changed=view!==lastView;
+  lastView=view;
+  $app.replaceChildren(bar(),[null,step1,step2,step3,step4][S.step]());
+  if(pendingMitraScrollId!==null){
+    const target=$app.querySelector(`[data-mitra-id="${pendingMitraScrollId}"]`);
+    pendingMitraScrollId=null;
+    preserveMitraScroll=false;
+    if(target) target.scrollIntoView({behavior:'smooth',block:'center'});
+  }else if(preserveMitraScroll){
+    // Pertahankan posisi scroll setelah menghapus kartu terakhir.
+    preserveMitraScroll=false;
+  }else if(changed){
+    // Halaman berganti: ke atas, kecuali kembali ke daftar penilaian (kembalikan posisi sebelumnya).
+    const back=S.step===3&&S.cur==null&&savedListY!=null;
+    window.scrollTo(0,back?savedListY:0);
+    if(back)savedListY=null;
+  }
+  // Render ulang di halaman yang sama (pilih jenis, nama, dst.): posisi scroll dibiarkan.
+}
+
+/* Dropdown dengan pencarian untuk daftar proyek dan nama mitra. */
+function searchPicker(items,selected,placeholder,onChoose){
+  const wrap=h('div',{class:'search-picker'});
+  const input=h('input',{type:'search',value:selected||'',placeholder,autocomplete:'off','aria-label':placeholder});
+  const results=h('div',{class:'search-results',role:'listbox',style:'display:none'});
+  const update=()=>{
+    const q=norm(input.value);
+    const matches=(items||[]).filter(item=>norm(item.label).includes(q)).slice(0,40);
+    results.replaceChildren();
+    if(!matches.length){results.append(h('div',{class:'search-empty'},'Tidak ada hasil yang cocok.'));}
+    else matches.forEach(item=>results.append(h('button',{type:'button',class:'search-option',role:'option',onclick:()=>onChoose(item.value)},item.label)));
+    results.style.display='block';
+  };
+  input.addEventListener('focus',()=>{if(input.value===(selected||''))input.value='';update()});
+  input.addEventListener('input',update);
+  wrap.append(input,results);
+  return wrap;
+}
+
+/* 1. Info proyek */
+function proyekField(){
+  const list=CFG.projects||[];
+  if(!list.length)return [field('Nama proyek','proyek'),h('div',{class:'hint',style:'display:block'},'Daftar proyek kosong. Isi tab Proyek di Sheet untuk menampilkan pilihan.')];
+  const picker=searchPicker(list.map(p=>({label:p.nama,value:p.nama})),S.proyek,'Cari nama proyek...',v=>{
+    S.proyekOther=false;S.proyek=v;
+    const p=list.find(x=>x.nama===v);
+    if(p&&p.lokasi&&CFG.lokasi.includes(p.lokasi))S.lokasi=p.lokasi;
+    render();
+  });
+  return [h('label',{},'Nama proyek'),
+    S.proyekOther
+      ? h('div',{},h('input',{placeholder:'Nama proyek',value:S.proyek,style:'margin-top:8px','aria-label':'Nama proyek',oninput:e=>{S.proyek=e.target.value}}),h('button',{type:'button',class:'back',style:'margin-top:8px',onclick:()=>{S.proyekOther=false;S.proyek='';render()}},'‹ Cari dari daftar proyek'))
+      : [picker,h('button',{type:'button',class:'back',style:'margin-top:8px',onclick:()=>{S.proyekOther=true;S.proyek='';render()}},'Other (ketik manual)')]];
+}
+function step1(){
+  return h('div',{},
+    h('h1',{class:'form-title'},'Form Penilaian Mitra RB'),
+    h('h2',{class:'section-title'},'Info proyek'),h('p',{class:'sub'},'Diisi sekali untuk semua mitra di proyek ini.'),
+    field('Nama Anda','penilai'),
+    proyekField(),
+    h('label',{for:'f_lokasi'},'Lokasi proyek'),
+    h('select',{id:'f_lokasi',onchange:e=>{S.lokasi=e.target.value}},
+      h('option',{value:''},'Pilih lokasi'),
+      CFG.lokasi.map(l=>h('option',{value:l,selected:S.lokasi===l?'':null},l))),
+    error(),
+    h('button',{class:'p',onclick:()=>{
+      if(!S.penilai.trim()||!S.proyek.trim()||!S.lokasi.trim()){S.err='Nama, proyek, dan lokasi wajib diisi.';return render()}
+      go(2)}},'Lanjut: daftar mitra'))
+}
+
+/* 2. Daftar mitra */
+const norm=s=>String(s||'').trim().toLowerCase();
+function refFor(m){
+  if(!m.tipe||(m.tipe==='Vendor'&&(!m.jenis||m.jenis==='Others')))return [];
+  const taken=S.mitra.filter(x=>x!==m).map(x=>norm(x.nama));
+  return (CFG.mitraRef||[]).filter(r=>norm(r.tipe)===norm(m.tipe)
+    &&(m.tipe==='Mandor'||norm(r.jenis)===norm(m.jenis))
+    &&(!r.lokasi||norm(r.lokasi).includes(norm(S.lokasi)))
+    &&!taken.includes(norm(r.nama)));
+}
+function namaField(m){
+  const st='margin-top:8px',list=refFor(m);
+  if(!m.tipe||(m.tipe==='Vendor'&&!m.jenis))return h('input',{placeholder:'Pilih jenis dulu',disabled:'',style:st});
+  const why=!list.length&&!(m.tipe==='Vendor'&&m.jenis==='Others')
+    ?(CFG.mitraErr?'Tab Mitra tidak terbaca: '+CFG.mitraErr:'Tidak ada nama '+m.tipe+(m.tipe==='Vendor'?' '+m.jenis:'')+' untuk lokasi '+S.lokasi+' di tab Mitra (atau semua sudah dipakai). Ketik manual.'):null;
+  if(!list.length||m.manual)return h('div',{},
+    h('input',{placeholder:m.tipe==='Mandor'?'Nama mandor':'Nama mitra',value:m.nama,style:st,oninput:e=>{m.nama=e.target.value}}),
+    why?h('div',{class:'hint',style:'display:block'},why):null,
+    list.length?h('button',{type:'button',class:'back',style:'margin-top:6px',onclick:()=>{m.manual=false;m.nama='';m.telp='';render()}},'‹ Cari dari daftar'):null);
+  return h('div',{},
+    searchPicker(list.map(r=>({label:r.nama,value:r.nama})),m.nama,m.tipe==='Mandor'?'Cari nama mandor...':'Cari nama mitra...',v=>{
+      const r=list.find(x=>x.nama===v);m.nama=r?r.nama:'';m.telp=(r&&r.telp)?r.telp:'';render();
+    }),
+    h('button',{type:'button',class:'back',style:'margin-top:6px',onclick:()=>{m.manual=true;m.nama='';m.telp='';render()}},'Lainnya (ketik manual)'));
+}
+// Nomor dari tab Mitra untuk nama yang dipilih dari daftar (kosong kalau mitra custom / nomor belum ada).
+function telpRef(m){
+  if(m.manual||!m.nama)return '';
+  const r=refFor(m).find(x=>x.nama===m.nama);
+  return r&&r.telp?r.telp:'';
+}
+// Mitra dipilih dari daftar (bukan custom): nomor dikunci dan tidak wajib; hanya terisi kalau ada di tab Mitra.
+function fromList(m){
+  return !m.manual&&!!m.nama&&refFor(m).some(x=>x.nama===m.nama);
+}
+function phoneBlock(m){
+  const list=fromList(m),auto=telpRef(m);
+  if(list)m.telp=auto; // dikunci: selalu ikut data tab Mitra (kosong kalau belum ada)
+  return [
+    h('input',{placeholder:list?'No telp/HP (otomatis)':'No telp/HP','aria-label':'No telp/HP',type:'tel',inputmode:'tel',value:m.telp,style:'margin-top:8px',readonly:list?'':null,oninput:e=>{m.telp=e.target.value}}),
+    list?h('div',{class:'hint',style:'display:block'},auto?'Nomor otomatis dari data mitra.':'Nomor belum ada di data mitra. Tidak wajib diisi.'):null
+  ];
+}
+function step2(){
+  const rows=S.mitra.map((m,i)=>h('div',{class:'card','data-mitra-id':m.id},
+    h('div',{class:'row'},
+      h('select',{'aria-label':'Jenis mitra',disabled:m.lockTipe?'':null,onchange:e=>{Object.assign(m,{tipe:e.target.value,jenis:'',custom:'',nama:'',telp:'',manual:false});render()}},
+        h('option',{value:''},'Pilih jenis mitra'),
+        ['Vendor','Mandor'].map(t=>h('option',{value:t,selected:m.tipe===t?'':null},t))),
+      S.mitra.length>1&&!m.lockTipe?h('button',{class:'x',type:'button','aria-label':'Hapus mitra',onclick:()=>{
+        const nextMitra=S.mitra[i+1]||S.mitra[i-1];
+        pendingMitraScrollId=nextMitra?nextMitra.id:null;
+        preserveMitraScroll=!nextMitra;
+        S.mitra.splice(i,1);
+        render();
+      }},'Hapus'):null),
+    m.tipe==='Vendor'?h('select',{'aria-label':'Jenis vendor',style:'margin-top:8px',disabled:m.lockJenis?'':null,onchange:e=>{Object.assign(m,{jenis:e.target.value,nama:'',telp:'',manual:false});render()}},
+      h('option',{value:''},'Pilih jenis vendor'),
+      CFG.jenis.map(j=>h('option',{value:j,selected:m.jenis===j?'':null},j)),
+      h('option',{value:'Others',selected:m.jenis==='Others'?'':null},'Others…')):null,
+    m.tipe==='Vendor'&&m.jenis==='Others'?h('input',{placeholder:'Tulis jenis vendor',value:m.custom,style:'margin-top:8px',oninput:e=>{m.custom=e.target.value}}):null,
+    namaField(m),
+    phoneBlock(m)
+  ));
+  return h('div',{},
+    h('button',{class:'back',onclick:()=>go(1)},'‹ Info proyek'),
+    h('h1',{},'Daftar mitra'),h('p',{class:'sub'},'Isi mitra yang ada di proyek ini. Baris yang dikosongkan dilewati, dan bisa ditambah kalau perlu.'),
+    rows,
+    h('button',{type:'button',onclick:()=>{const added=newMitra();S.mitra.push(added);pendingMitraScrollId=added.id;render()}},'+ Tambah mitra'),
+    error(),
+    h('button',{class:'p',onclick:()=>{
+      const act=active();
+      if(!act.length){S.err='Isi minimal satu mitra.';return render()}
+      const bad=act.some(m=>!m.tipe||(m.tipe==='Vendor'&&!jenisOf(m))||!m.nama.trim()||(!fromList(m)&&!m.telp.trim()));
+      if(bad){S.err='Mitra yang diisi perlu jenis dan nama (mitra custom juga perlu nomor telepon). Kosongkan barisnya kalau tidak ada.';return render()}
+      go(3)}},'Lanjut: beri penilaian'))
+}
+
+/* 3. Penilaian: pilih nama dari daftar, dinilai per jenis */
+function step3(){
+  if(S.cur!=null)return rate(S.mitra.find(m=>m.id===S.cur));
+  const groups={};active().forEach(m=>{(groups[labelOf(m)]=groups[labelOf(m)]||[]).push(m)});
+  const left=active().filter(m=>!m.rated).length;
+  const list=Object.keys(groups).map(j=>[h('h2',{},j),groups[j].map(m=>
+    h('button',{class:'item',onclick:()=>{savedListY=window.scrollY;S.cur=m.id;S.err='';render()}},
+      h('span',{},m.nama,h('small',{},m.telp)),
+      h('span',{class:'tag '+(m.rated?'done':'todo')},m.rated?'Sudah ✓':'Belum')))]);
+  return h('div',{},
+    h('button',{class:'back',onclick:()=>go(2)},'‹ Daftar mitra'),
+    h('h1',{},'Beri penilaian'),
+    h('p',{class:'sub'},left?`${left} dari ${active().length} mitra belum dinilai. Pilih nama untuk menilai.`:'Semua mitra sudah dinilai.'),
+    list,error(),
+    h('button',{class:'p',disabled:left||S.busy?'':null,onclick:submit},S.busy?'Mengirim…':'Kirim semua penilaian'))
+}
+
+function rate(m){
+  const qs=qsOf(m),ans=Object.assign({},m.skor),body=[];
+  let scaleHead=false;
+  qs.forEach(q=>{
+    if(q.type==='scale'&&!scaleHead){scaleHead=true;body.push(h('h2',{style:'color:var(--accent);font-weight:700;margin-top:28px'},'Nilai skala 1-5 (dari terburuk hingga terbaik)'))}
+    body.push(h('label',{},q.label));
+    if(q.desc)body.push(h('div',{class:'hint',style:'display:block;margin:-2px 0 8px'},q.desc));
+    const wrap=h('div',{class:q.type==='scale'?'scale':'opts',role:'group','aria-label':q.label});
+    (q.type==='scale'?['1','2','3','4','5','X']:q.options).forEach(v=>{
+      const b=h('button',{type:'button',class:ans[q.id]===v?'sel':'','aria-pressed':ans[q.id]===v?'true':'false',onclick:()=>{
+        ans[q.id]=v;[...wrap.children].forEach(x=>{const on=x===b;x.classList.toggle('sel',on);x.setAttribute('aria-pressed',on)})}},v);
+      wrap.append(b)});
+    body.push(wrap);
+    if(q.hint)body.push(h('div',{class:'hint',style:'display:block'},q.hint));
+  });
+  const note=h('textarea',{rows:3,placeholder:'Contoh: "Harga mandor lebih tinggi", "Mandor baik namun ada catatan…"',oninput:e=>{m.catatan=e.target.value}},m.catatan);
+  return h('div',{},
+    h('button',{class:'back',onclick:()=>{S.cur=null;render()}},'‹ Kembali ke daftar'),
+    h('h1',{},'Penilaian '+m.tipe+': '+m.nama),h('p',{class:'sub'},'Proyek: '+S.proyek+(m.tipe==='Vendor'?' · '+jenisOf(m):'')),
+    body,h('label',{},'Catatan lainnya'),note,h('div',{id:'rerr'}),
+    h('button',{class:'p',onclick:()=>{
+      if(qs.some(q=>!ans[q.id])){document.getElementById('rerr').replaceChildren(h('div',{class:'err',role:'alert'},'Semua pertanyaan wajib dijawab.'));return}
+      m.skor=ans;m.rated=true;S.cur=null;render()}},'Simpan penilaian'));
+}
+
+function submit(){
+  S.busy=true;S.err='';render();
+  const pending=active().filter(m=>!m.sent);
+  const payload={penilai:S.penilai.trim(),proyek:S.proyek.trim(),lokasi:S.lokasi.trim(),
+    mitra:pending.map(m=>({nama:m.nama.trim(),tipe:m.tipe,jenis:m.tipe==='Vendor'?jenisOf(m):'',telp:m.telp.trim(),sheetDone:!!m.sheetDone,skor:m.skor,catatan:m.catatan}))};
+  google.script.run.withSuccessHandler(r=>{
+    pending.forEach(m=>{m.sheetDone=true});
+    const failNames=r.failed.map(f=>f.nama);
+    pending.forEach(m=>{if(!failNames.includes(m.nama.trim()))m.sent=true});
+    S.busy=false;
+    if(r.failed.length){S.err='Gagal mengirim: '+r.failed.map(f=>f.nama+' ('+f.error+')').join('; ')+'. Tekan kirim lagi untuk mengulang yang gagal.';render()}
+    else go(4)
+  }).withFailureHandler(e=>{S.busy=false;S.err=e.message;render()}).submitPenilaian(payload);
+}
+
+/* 4. Selesai */
+function step4(){
+  return h('div',{},h('h1',{},'Terkirim'),
+    h('p',{class:'sub'},`${active().length} penilaian untuk proyek ${S.proyek} sudah tersimpan.`),
+    h('button',{class:'p',onclick:()=>{S={step:1,penilai:S.penilai,proyek:'',lokasi:'',mitra:initMitra(),cur:null,err:'',busy:false};render()}},'Isi proyek lain'))
+}
+</script>
+</body>
+</html>
