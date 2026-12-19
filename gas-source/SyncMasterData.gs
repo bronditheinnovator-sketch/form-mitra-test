@@ -12,7 +12,6 @@
 const MASTER_DB_MITRA_ID = '1f5fcff5-17f1-80d5-bf57-d054134635ef';
 const MASTER_DB_ROLE_ID  = '406fcff5-17f1-806b-ac3e-ea75d6165f19';
 const MASTER_DB_PROJECT_ID = '1e2fcff5-17f1-800e-bdf2-d05ffba96ca1';
-const MASTER_PROJECT_RELATION = '⚫ DB Proyek';
 const MASTER_COL_PERSON_ID = 'ID Halaman Notion Mitra';
 const MASTER_COL_ROLE_ID = 'ID Halaman Notion Role';
 const MASTER_COL_SYNC = 'Status Sync Master';
@@ -108,9 +107,7 @@ function masterExistingPersonIndex_() {
     const phone = phoneProp && phoneProp.type === 'phone_number' ? phoneProp.phone_number || '' : '';
     const rel = prop_(p, 'DB Role Mitra');
     const roleIds = rel && rel.type === 'relation' ? rel.relation.map(x => x.id) : [];
-    const projectRel = prop_(p, MASTER_PROJECT_RELATION);
-    const projectIds = projectRel && projectRel.type === 'relation' ? projectRel.relation.map(x => x.id) : [];
-    const rec = { id: p.id, name: name, phone: phone, roleIds: roleIds, projectIds: projectIds };
+    const rec = { id: p.id, name: name, phone: phone, roleIds: roleIds };
     const k = masterNorm_(name);
     (byName[k] = byName[k] || []).push(rec);
   });
@@ -131,7 +128,6 @@ function masterCreatePerson_(group) {
     'DB Role Mitra': { relation: group.roleIds.map(id => ({ id: id })) }
   };
   if (group.phone) props.Phone = { phone_number: group.phone };
-  if (group.projectIds && group.projectIds.length) props[MASTER_PROJECT_RELATION] = { relation: group.projectIds.map(id => ({ id: id })) };
   const page = notion_('post', 'pages', {
     parent: { database_id: MASTER_DB_MITRA_ID },
     properties: props
@@ -144,7 +140,6 @@ function masterUpdatePerson_(group) {
   };
   if (group.name) props.Nama = { title: [{ text: { content: group.name.slice(0, 2000) } }] };
   if (group.phone) props.Phone = { phone_number: group.phone };
-  if (group.projectIds && group.projectIds.length) props[MASTER_PROJECT_RELATION] = { relation: group.projectIds.map(id => ({ id: id })) };
   notion_('patch', 'pages/' + group.pageId, { properties: props });
   return group.pageId;
 }
@@ -157,61 +152,6 @@ function masterSubmissionKey_(name, tipe, jenis, lokasi, phone) {
     masterNorm_(tipe) === 'vendor' ? masterNorm_(jenis) : '',
     masterNorm_(lokasi), masterDigits_(phone)
   ].join('|');
-}
-
-/**
- * Baca konteks proyek dari Jawaban. Relasi proyek hanya ditambahkan untuk mitra
- * yang benar-benar muncul pada submission; baris master lama tidak disentuh.
- */
-function masterBuildSubmissionProjectMap_() {
-  const sh = openSheet_(TAB_JAWABAN);
-  if (sh.getLastRow() < 2) return {};
-  const schema = getSchema_(), P = schema.props;
-  const mapJenis = masterMapForMitra_()['jenis vendor'];
-  const head = sh.getRange(1, 1, 1, sh.getLastColumn()).getDisplayValues()[0].map(x => String(x).trim());
-  const idx = {};
-  [P.nama.name, P.tipe.name, P.jenis.name, P.lokasi.name, P.telp.name, P.proyek.name].forEach(k => {
-    idx[k] = head.findIndex(h => h.toLowerCase() === k.toLowerCase());
-  });
-  const masterSh = openSheet_(getProp_('SHEET_NAME') || 'Mitra');
-  const masterHead = masterSh.getRange(1, 1, 1, masterSh.getLastColumn()).getDisplayValues()[0].map(x => String(x).trim());
-  const mc = {};
-  masterHead.forEach((h, i) => { mc[masterNorm_(h)] = i; });
-  const pendingKeys = {};
-  if (masterSh.getLastRow() > 1) {
-    masterSh.getRange(2, 1, masterSh.getLastRow() - 1, masterHead.length).getDisplayValues().forEach(row => {
-      const status = String(row[mc[masterNorm_(MASTER_COL_SYNC)]] || '').trim();
-      if (status === 'OK') return;
-      const key = masterSubmissionKey_(row[mc.nama], row[mc.tipe], row[mc['jenis vendor']], row[mc.lokasi], row[mc['no telp']]);
-      pendingKeys[key] = true;
-    });
-  }
-  const values = sh.getRange(2, 1, sh.getLastRow() - 1, head.length).getDisplayValues();
-  const pending = [];
-  values.forEach(row => {
-    const get = k => idx[k] < 0 ? '' : String(row[idx[k]] || '').trim();
-    const name = get(P.nama.name), tipe = get(P.tipe.name), rawJenis = get(P.jenis.name);
-    const jenis = masterNorm_(tipe) === 'vendor' ? applyOne_(mapJenis, rawJenis) : rawJenis;
-    const lokasi = get(P.lokasi.name), phone = get(P.telp.name), project = get(P.proyek.name);
-    const key = masterSubmissionKey_(name, tipe, jenis, lokasi, phone);
-    if (name && tipe && project && pendingKeys[key]) pending.push({ key: key, project: project });
-  });
-  if (!pending.length) return {};
-
-  const projectPages = queryAll_(MASTER_DB_PROJECT_ID), projectIndex = {};
-  projectPages.forEach(page => {
-    const title = masterTitle_(page, 'Nama Proyek **');
-    if (title && !projectIndex[masterNorm_(title)]) projectIndex[masterNorm_(title)] = page.id;
-  });
-  const out = {};
-  pending.forEach(item => {
-    const rec = out[item.key] || (out[item.key] = { projectIds: [], missing: [] });
-    const id = projectIndex[masterNorm_(item.project)];
-    if (id && rec.projectIds.indexOf(id) < 0) rec.projectIds.push(id);
-    if (!id && rec.missing.indexOf(item.project) < 0) rec.missing.push(item.project);
-  });
-  Object.keys(out).forEach(key => { if (out[key].projectIds.length) out[key].missing = []; });
-  return out;
 }
 
 /** Tambahkan kandidat master ke tab Mitra (schema lama, tanpa kolom baru). */
@@ -320,11 +260,13 @@ function syncMasterDataToNotion() {
   required.forEach(k => { if (col[k] === undefined) throw new Error('Kolom wajib tidak ditemukan di tab Mitra: ' + k); });
 
   const values = sh.getRange(2, 1, lastRow - 1, headers.length).getDisplayValues();
+  const syncStatusIndex = col[masterNorm_(MASTER_COL_SYNC)], personIdIndex = col[masterNorm_(MASTER_COL_PERSON_ID)], roleIdIndex = col[masterNorm_(MASTER_COL_ROLE_ID)];
+  const pendingExists = values.some(row => String(row[syncStatusIndex] || '').trim() !== 'OK' || !String(row[personIdIndex] || '').trim() || !String(row[roleIdIndex] || '').trim());
+  if (!pendingExists) return 'Tidak ada master Mitra yang menunggu sinkronisasi.';
   const roleData = masterGetRoleIndex_();
   const roleIndex = roleData.index;
   const mapJenis = roleData.maps['jenis vendor'];
   const existingPeople = masterExistingPersonIndex_();
-  const submissionProjects = masterBuildSubmissionProjectMap_();
   const groups = {};
   const rowMeta = [];
   let rolesCreated = 0, peopleCreated = 0, peopleUpdated = 0, skipped = 0, labelsNormalized = 0;
@@ -347,10 +289,10 @@ function syncMasterDataToNotion() {
     const oldPersonId = String(row[col[masterNorm_(MASTER_COL_PERSON_ID)]] || '').trim();
     const oldRoleId = String(row[col[masterNorm_(MASTER_COL_ROLE_ID)]] || '').trim();
     const sheetRow = i + 2;
-    const submissionKey = masterSubmissionKey_(name, tipe, jenis, lokasi, phone);
-    const submissionProject = submissionProjects[submissionKey];
+    const currentStatus = String(row[col[masterNorm_(MASTER_COL_SYNC)]] || '').trim();
+    if (currentStatus === 'OK' && oldPersonId && oldRoleId) return;
 
-    if (!name || !tipe) {
+if (!name || !tipe) {
       rowMeta.push({ row: sheetRow, personId: oldPersonId, roleId: oldRoleId, status: 'SKIP: Nama/Tipe kosong' });
       skipped++;
       return;
@@ -362,11 +304,6 @@ function syncMasterDataToNotion() {
     }
 
     try {
-      if (submissionProject && submissionProject.missing.length) {
-        rowMeta.push({ row: sheetRow, personId: oldPersonId, roleId: oldRoleId, status: 'ERROR: Proyek tidak ditemukan di DB Proyek: ' + submissionProject.missing.join(', ') });
-        errors.push('Baris ' + sheetRow + ': proyek tidak ditemukan (' + submissionProject.missing.join(', ') + ').');
-        return;
-      }
       const key = masterRoleKey_(tipe, masterNorm_(tipe) === 'vendor' ? jenis : '', lokasi);
       const sharedKey = masterRoleKey_(tipe, masterNorm_(tipe) === 'vendor' ? jenis : '', '');
       let role = oldRoleId && roleData.byId[oldRoleId] && roleData.byId[oldRoleId].key === key
@@ -395,18 +332,17 @@ function syncMasterDataToNotion() {
       }
 
       const groupKey = personId ? 'id:' + personId : (phone ? 'new:' + masterNorm_(name) + '|' + masterDigits_(phone) : 'new:row:' + sheetRow);
-      let priorRoles = [], priorProjects = [];
+      let priorRoles = [];
       if (personId) {
         Object.keys(existingPeople).some(nm => {
           const found = (existingPeople[nm] || []).find(p => p.id === personId);
-          if (found) { priorRoles = found.roleIds.slice(); priorProjects = (found.projectIds || []).slice(); return true; }
+          if (found) { priorRoles = found.roleIds.slice(); return true; }
           return false;
         });
       }
 
-      const group = groups[groupKey] || (groups[groupKey] = { pageId: personId, name: name, phone: phone, roleIds: priorRoles, projectIds: priorProjects, rows: [] });
+      const group = groups[groupKey] || (groups[groupKey] = { pageId: personId, name: name, phone: phone, roleIds: priorRoles, rows: [] });
       if (group.roleIds.indexOf(role.id) < 0) group.roleIds.push(role.id);
-      (submissionProject ? submissionProject.projectIds : []).forEach(id => { if (group.projectIds.indexOf(id) < 0) group.projectIds.push(id); });
       if (!group.phone && phone) group.phone = phone;
       group.rows.push(sheetRow);
       rowMeta.push({ row: sheetRow, groupKey: groupKey, roleId: role.id, status: 'PENDING' });
@@ -429,7 +365,7 @@ function syncMasterDataToNotion() {
       });
       if (!existingPeople[masterNorm_(g.name)]) existingPeople[masterNorm_(g.name)] = [];
       if (!existingPeople[masterNorm_(g.name)].some(p => p.id === id)) {
-        existingPeople[masterNorm_(g.name)].push({ id: id, name: g.name, phone: g.phone, roleIds: g.roleIds.slice(), projectIds: (g.projectIds || []).slice() });
+        existingPeople[masterNorm_(g.name)].push({ id: id, name: g.name, phone: g.phone, roleIds: g.roleIds.slice() });
       }
       Utilities.sleep(350);
     } catch (e) {
@@ -460,7 +396,7 @@ function syncMasterDataToNotion() {
     '\nBaris dilewati: ' + skipped +
     '\nLabel Jenis Vendor dinormalisasi: ' + labelsNormalized;
   if (errors.length) out += '\n\nPerlu dicek:\n- ' + errors.slice(0, 8).join('\n- ');
-  out += '\n\nRelasi proyek dari submission ditambahkan ke ' + MASTER_PROJECT_RELATION + '. Cache form dibersihkan. Opsi form tetap dibaca dari tab Mitra.';
+  out += '\n\nRelasi proyek tidak ditulis ke DB Personil; relasi proyek akan diisi langsung pada submission Uji RM. Cache form dibersihkan.';
   return out;
 }
 
