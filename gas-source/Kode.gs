@@ -198,12 +198,19 @@ function getJenisVendor_() {
     results = results.concat(data.results || []);
     hasMore = !!data.has_more; startCursor = data.next_cursor;
   }
+  let roleMap = null;
+  try {
+    const mitraGroup = readSinkron_().find(g => g.tujuan === 'mitra');
+    roleMap = mitraGroup && mitraGroup.maps.find(m => String(m.col).toLowerCase() === 'jenis vendor');
+  } catch (e) {}
   const seen = {};
   const roles = results.map(page => {
     const title = page.properties && page.properties.Name && page.properties.Name.title;
     const name = (title || []).map(item => item.plain_text || '').join('').trim();
     if (!name || /^mandor\s+sipil(?:\s|$)/i.test(name) || /^zz\s+test\b/i.test(name)) return null;
-    return { id: page.id, name: name, label: roleDisplayLabel_(name), lokasi: roleLocationFromTitle_(name) };
+    const baseLabel = roleDisplayLabel_(name);
+    const label = roleMap ? applyOne_(roleMap, baseLabel) : normalizeRoleLabel_(baseLabel);
+    return { id: page.id, name: name, label: label, lokasi: roleLocationFromTitle_(name) };
   }).filter(Boolean).filter(role => {
     if (seen[role.id]) return false;
     seen[role.id] = true; return true;
