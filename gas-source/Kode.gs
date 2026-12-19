@@ -158,89 +158,59 @@ function getMitraRef_() {
   }
 }
 
-// Daftar jenis vendor dinamis dari kolom 'Jenis Vendor' pada tab Mitra.
-// Hanya mengambil mitra bertipe Vendor, menghapus nilai kosong/duplikat, lalu mengurutkan A-Z.
-
-// Daftar Role Vendor langsung dari Notion DB Role Mitra.
+function normalizeRoleLabel_(value) {
+  const acronyms = { ac: 'AC', cctv: 'CCTV', kwh: 'KWH', pln: 'PLN', pvc: 'PVC', pbg: 'PBG', rb: 'RB' };
+  return String(value || '').trim().toLocaleLowerCase('id')
+    .replace(/(^|[\s(/-])([a-z])/g, (all, sep, ch) => sep + ch.toUpperCase())
+    .replace(/\b(ac|cctv|kwh|pln|pvc|pbg|rb)\b/gi, word => acronyms[word.toLowerCase()] || word);
+}
+function roleLocationFromTitle_(title) {
+  const s = String(title || '').trim();
+  let m = s.match(/\s+-\s+([^-]+)$/);
+  if (!m) m = s.match(/\s+(bdg|jkt|bandung|jakarta)$/i);
+  if (!m) return '';
+  const raw = String(m[1] || '').trim().toLowerCase();
+  if (/^(bdg|bandung)$/.test(raw)) return 'Bandung';
+  if (/^(jkt|jakarta)$/.test(raw)) return 'Jakarta';
+  return '';
+}
+function roleDisplayLabel_(title) {
+  const s = String(title || '').trim(), loc = roleLocationFromTitle_(s);
+  let base = s;
+  if (loc) base = base.replace(/\s+-\s+[^-]+$/, '').replace(/\s+(bdg|jkt|bandung|jakarta)$/i, '');
+  return normalizeRoleLabel_(base);
+}
 function getJenisVendor_() {
-  const cache = CacheService.getScriptCache();
-  const hit = cache.get('jenisVendorRole');
+  const cache = CacheService.getScriptCache(), hit = cache.get('jenisVendorRole');
   if (hit) return JSON.parse(hit);
-
-  const token = getProp_('NOTION_TOKEN', true);
-  const databaseId = '406fcff5-17f1-806b-ac3e-ea75d6165f19';
-
-  let results = [];
-  let hasMore = true;
-  let startCursor = null;
-
+  const token = getProp_('NOTION_TOKEN', true), databaseId = '406fcff5-17f1-806b-ac3e-ea75d6165f19';
+  let results = [], hasMore = true, startCursor = null;
   while (hasMore) {
     const body = { page_size: 100 };
     if (startCursor) body.start_cursor = startCursor;
-
-    const response = UrlFetchApp.fetch(
-      'https://api.notion.com/v1/databases/' + databaseId + '/query',
-      {
-        method: 'post',
-        contentType: 'application/json',
-        headers: {
-          Authorization: 'Bearer ' + token,
-          'Notion-Version': CONFIG.NOTION_VERSION
-        },
-        payload: JSON.stringify(body),
-        muteHttpExceptions: true
-      }
-    );
-
-    const status = response.getResponseCode();
-    const data = JSON.parse(response.getContentText());
-
-    if (status < 200 || status >= 300) {
-      throw new Error(
-        'Gagal mengambil Role dari Notion (' + status + '): ' +
-        (data.message || response.getContentText())
-      );
-    }
-
+    const response = UrlFetchApp.fetch('https://api.notion.com/v1/databases/' + databaseId + '/query', {
+      method: 'post', contentType: 'application/json',
+      headers: { Authorization: 'Bearer ' + token, 'Notion-Version': CONFIG.NOTION_VERSION },
+      payload: JSON.stringify(body), muteHttpExceptions: true
+    });
+    const status = response.getResponseCode(), data = JSON.parse(response.getContentText());
+    if (status < 200 || status >= 300) throw new Error('Gagal mengambil Role dari Notion (' + status + '): ' + (data.message || response.getContentText()));
     results = results.concat(data.results || []);
-    hasMore = data.has_more;
-    startCursor = data.next_cursor;
+    hasMore = !!data.has_more; startCursor = data.next_cursor;
   }
-
-  const seen = new Set();
-
-  const jenis = results
-    .map(page => {
-      const title = page.properties &&
-                    page.properties.Name &&
-                    page.properties.Name.title;
-
-      return (title || [])
-        .map(item => item.plain_text || '')
-        .join('')
-        .trim();
-    })
-    .filter(name => {
-      if (!name) return false;
-
-      // Mandor selalu menggunakan Mandor Sipil.
-      if (/^mandor\s+sipil(?:\s|$)/i.test(name)) return false;
-
-      // Jangan tampilkan data testing.
-      if (/^zz\s+test\b/i.test(name)) return false;
-
-      const key = name.toLowerCase();
-      if (seen.has(key)) return false;
-
-      seen.add(key);
-      return true;
-    })
-    .sort((a, b) => a.localeCompare(b, 'id'));
-
-  cache.put('jenisVendorRole', JSON.stringify(jenis), 300);
-  return jenis;
+  const seen = {};
+  const roles = results.map(page => {
+    const title = page.properties && page.properties.Name && page.properties.Name.title;
+    const name = (title || []).map(item => item.plain_text || '').join('').trim();
+    if (!name || /^mandor\s+sipil(?:\s|$)/i.test(name) || /^zz\s+test\b/i.test(name)) return null;
+    return { id: page.id, name: name, label: roleDisplayLabel_(name), lokasi: roleLocationFromTitle_(name) };
+  }).filter(Boolean).filter(role => {
+    if (seen[role.id]) return false;
+    seen[role.id] = true; return true;
+  }).sort((a, b) => a.label.localeCompare(b.label, 'id') || a.lokasi.localeCompare(b.lokasi, 'id'));
+  cache.put('jenisVendorRole', JSON.stringify(roles), 300);
+  return roles;
 }
-
 
 const KUNCI = ['submission_id', 'nama', 'penilai', 'proyek', 'lokasi', 'tipe', 'jenis', 'telp', 'catatan'];
 // Submission ID menjadi satu-satunya Title. Seluruh properti data lainnya Rich Text.
