@@ -397,7 +397,7 @@ function notionValue_(type, v) {
  * payload = { penilai, proyek, lokasi, mitra: [{ nama, tipe, jenis, telp, skor:{kolom:jawaban}, catatan, sheetDone? }] }.
  * Setiap baris mitra memperoleh Submission ID unik saat disimpan ke Sheet.
  * Jawaban disimpan ke tab Jawaban. Pengiriman ke Notion dikerjakan syncJawaban() (SyncJawaban.gs).
- * Return { ok: n, failed: [] }
+ * Return { ok: n, failed: [], queued, queueError } — ok berarti sudah tersimpan di Sheet.
  */
 function submitPenilaian(payload) {
   if (!payload || !payload.penilai || !payload.proyek || !payload.lokasi || !payload.mitra || !payload.mitra.length) throw new Error('Data belum lengkap.');
