@@ -1,8 +1,8 @@
 
 /**
  * SyncMasterData.gs
- * Sheet Mitra + konteks proyek dari Jawaban -> Notion DB Role Mitra + DB Personil Mandor & Vendor.
- * Relasi proyek ditulis ke property `⚫ DB Proyek` tanpa menambah kolom Sheet.
+ * Sheet Mitra -> Notion DB Role Mitra + DB Personil Mandor & Vendor.
+ * Relasi proyek submission ditulis langsung ke Uji RM oleh SyncJawaban.gs; tidak ke DB Personil.
  * Requires the existing helpers in Kode.gs and Sync.gs:
  * getProp_, openSheet_, notion_, queryAll_, prop_, plain_, readSinkron_, applyOne_, clearCache.
  *
@@ -292,7 +292,7 @@ function syncMasterDataToNotion() {
     const currentStatus = String(row[col[masterNorm_(MASTER_COL_SYNC)]] || '').trim();
     if (currentStatus === 'OK' && oldPersonId && oldRoleId) return;
 
-if (!name || !tipe) {
+    if (!name || !tipe) {
       rowMeta.push({ row: sheetRow, personId: oldPersonId, roleId: oldRoleId, status: 'SKIP: Nama/Tipe kosong' });
       skipped++;
       return;
