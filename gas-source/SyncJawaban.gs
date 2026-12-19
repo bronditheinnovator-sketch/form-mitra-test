@@ -239,3 +239,14 @@ function syncJawabanMenu() {
   try { ui.alert('Sync jawaban', syncJawaban(), ui.ButtonSet.OK); }
   catch (error) { ui.alert('Sync jawaban gagal', error.message, ui.ButtonSet.OK); }
 }
+
+function cekKolomMenu() {
+  const ui = SpreadsheetApp.getUi();
+  try { ui.alert('Cek kolom Notion', cekKolomNotion(), ui.ButtonSet.OK); }
+  catch (error) { ui.alert('Gagal', error.message, ui.ButtonSet.OK); }
+}
+
+// Kompatibilitas untuk menghapus trigger lama per jam jika sebelumnya pernah dipasang.
+function removeJawabanTrigger() {
+  ScriptApp.getProjectTriggers().filter(t => t.getHandlerFunction() === 'syncJawaban').forEach(t => ScriptApp.deleteTrigger(t));
+}
