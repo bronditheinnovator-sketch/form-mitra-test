@@ -279,6 +279,28 @@ function writeTarget_(tujuan, sources) {
   const cols = [];
   sources.forEach(s => s.cols.forEach(c => { if (cols.indexOf(c) < 0) cols.push(c); }));
 
+  // Status Include dikelola di Sheet, bukan dari Notion. Pertahankan pilihan
+  // proyek yang sudah ada berdasarkan Nama Proyek; proyek baru otomatis Include.
+  if (tujuan === 'proyek') {
+    const oldLastCol = sh.getLastColumn();
+    const oldLastRow = sh.getLastRow();
+    const oldHead = oldLastCol ? sh.getRange(1, 1, 1, oldLastCol).getValues()[0].map(x => String(x).trim().toLowerCase()) : [];
+    const nameIdx = oldHead.indexOf('nama proyek');
+    const statusIdx = oldHead.indexOf('status include');
+    const statusByName = {};
+    if (nameIdx >= 0 && statusIdx >= 0 && oldLastRow > 1) {
+      sh.getRange(2, 1, oldLastRow - 1, oldLastCol).getValues().forEach(row => {
+        const name = String(row[nameIdx] || '').trim().toLowerCase();
+        if (name) statusByName[name] = String(row[statusIdx] || '').trim() || 'Include';
+      });
+    }
+    if (cols.indexOf('Status Include') < 0) cols.push('Status Include');
+    sources.forEach(s => s.rows.forEach(r => {
+      const name = String(r['Nama Proyek'] || '').trim().toLowerCase();
+      r['Status Include'] = name && statusByName[name] ? statusByName[name] : 'Include';
+    }));
+  }
+
   if (tujuan === 'mitra') {
   ['ID Halaman Notion Mitra', 'ID Halaman Notion Role'].forEach(c => {
     if (cols.indexOf(c) < 0) cols.push(c);
