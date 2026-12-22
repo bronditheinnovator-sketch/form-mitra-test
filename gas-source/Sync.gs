@@ -21,7 +21,8 @@
  *     (hanya kalau properti sumbernya ada isinya; kalau sumbernya kosong, hasilnya tetap kosong).
  *
  * Isi tab tujuan di kolom yang dipetakan ditimpa dari Notion (Notion = sumber utama).
- * Kolom lain di tab itu tidak disentuh. Kalau Notion mengembalikan 0 baris, sheet TIDAK dihapus.
+ * Kolom lain di tab itu tidak disentuh. Jika query Notion sukses tetapi hasilnya 0 baris,
+ * kolom yang dipetakan dikosongkan agar opsi yang dihapus di Notion tidak tertinggal di Sheet.
  * Butuh NOTION_TOKEN, dan integration harus di-"Connect to" ke database sumbernya.
  */
 
@@ -51,11 +52,11 @@ function generateKolomMenu() {
   catch (e) { ui.alert('Gagal', e.message, ui.ButtonSet.OK); }
 }
 
-// Jadwal otomatis: setiap hari jam 05:00. Jalankan sekali.
+// Jadwal otomatis: setiap 15 menit agar perubahan master Notion cepat masuk ke form.
 function installSyncTrigger() {
   removeSyncTrigger();
-  ScriptApp.newTrigger('syncNotion').timeBased().everyDays(1).atHour(5).create();
-  return 'Trigger harian (sekitar jam 05:00) dibuat.';
+  ScriptApp.newTrigger('syncNotion').timeBased().everyMinutes(15).create();
+  return 'Trigger setiap 15 menit dibuat.';
 }
 
 function removeSyncTrigger() {
@@ -290,8 +291,6 @@ function writeTarget_(tujuan, sources) {
     const key = vals.join('\u0001');
     if (!seen[key]) { seen[key] = 1; rows.push(vals); }
   }));
-  if (!rows.length) throw new Error('Notion mengembalikan 0 baris untuk ' + tujuan + '; sheet tidak diubah.');
-
   const last = sh.getLastColumn();
   const head = last ? sh.getRange(1, 1, 1, last).getValues()[0].map(x => String(x).trim()) : [];
   const find = c => head.findIndex(h => h.toLowerCase() === c.toLowerCase());
