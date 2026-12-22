@@ -301,7 +301,7 @@ function writeTarget_(tujuan, sources) {
   const idx = cols.map(c => find(c) + 1);
   const lastRow = sh.getLastRow();
   if (lastRow > 1) idx.forEach(i => sh.getRange(2, i, lastRow - 1, 1).clearContent());
-  idx.forEach((i, k) => {
+  if (rows.length) idx.forEach((i, k) => {
     const rng = sh.getRange(2, i, rows.length, 1);
     rng.clearDataValidations(); // data dari Notion bisa berisi nilai di luar dropdown lama di Sheet
     rng.setNumberFormat('@'); // simpan sebagai teks (angka 0 di depan no telp tetap)
