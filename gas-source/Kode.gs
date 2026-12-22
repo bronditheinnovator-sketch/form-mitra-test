@@ -119,7 +119,9 @@ function readTab_(name) {
   });
 }
 
-// Daftar proyek (tab Proyek: Nama Proyek | Lokasi (opsional)). Kalau kosong/gagal, form pakai input teks.
+// Daftar proyek (tab Proyek: Nama Proyek | Lokasi | Status Include).
+// Status "Not" menyembunyikan proyek dari form saja; data Sheet/Notion tetap utuh.
+// Kosong atau selain "Not" dianggap Include agar proyek lama tetap tampil.
 function getProyek_() {
   try {
     const cache = CacheService.getScriptCache();
@@ -127,9 +129,11 @@ function getProyek_() {
     if (hit) return JSON.parse(hit);
     const out = readTab_(TAB_PROYEK).map(r => ({
       nama: r['nama proyek'] || r['proyek'] || r['nama'] || '',
-      lokasi: r['lokasi'] || ''
-    })).filter(r => r.nama);
-    try { cache.put('proyek', JSON.stringify(out), 300); } catch (e) {}
+      lokasi: r['lokasi'] || '',
+      statusInclude: r['status include'] || ''
+    })).filter(r => r.nama && String(r.statusInclude).trim().toLowerCase() !== 'not')
+      .map(r => ({ nama: r.nama, lokasi: r.lokasi }));
+    try { cache.put('proyek', JSON.stringify(out), 60); } catch (e) {}
     return out;
   } catch (e) {
     console.error('getProyek_: ' + e.message);
