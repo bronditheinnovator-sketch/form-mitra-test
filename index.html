@@ -22,6 +22,7 @@ h2{font-size:15px;margin:24px 0 8px;color:var(--muted);font-weight:500}
 .steps i.on{background:var(--accent)}
 label{display:block;font-weight:500;font-size:14px;margin:14px 0 6px}
 input,select,textarea{width:100%;max-width:100%;min-width:0;padding:11px 12px;border:1px solid var(--line);border-radius:8px;background:var(--surface);color:var(--ink);font:inherit}
+select{appearance:none;-webkit-appearance:none;padding-right:42px;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%2366767a' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m7 10 5 5 5-5'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 14px center;background-size:16px 16px}
 input:focus,select:focus,textarea:focus,button:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
 .card{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:14px;margin:0 0 12px}
 .row{display:flex;gap:8px;align-items:center}
@@ -159,8 +160,19 @@ function render(){
 /* Dropdown dengan pencarian untuk daftar proyek dan nama mitra. */
 function searchPicker(items,selected,placeholder,onChoose){
   const wrap=h('div',{class:'search-picker'});
-  const input=h('input',{type:'search',value:selected||'',placeholder,autocomplete:'off','aria-label':placeholder});
+  const input=h('input',{type:'search',value:selected||'',placeholder,autocomplete:'off','aria-label':placeholder,'aria-expanded':'false'});
   const results=h('div',{class:'search-results',role:'listbox',style:'display:none'});
+  const close=()=>{
+    results.style.display='none';
+    input.value=selected||'';
+    input.setAttribute('aria-expanded','false');
+    document.removeEventListener('pointerdown',outside,true);
+  };
+  const outside=e=>{if(!wrap.contains(e.target))close();};
+  const open=()=>{
+    input.setAttribute('aria-expanded','true');
+    document.addEventListener('pointerdown',outside,true);
+  };
   const update=()=>{
     const q=norm(input.value);
     const matches=(items||[]).filter(item=>item.manual||norm(item.label).includes(q)).slice(0,40);
@@ -168,9 +180,11 @@ function searchPicker(items,selected,placeholder,onChoose){
     if(!matches.length){results.append(h('div',{class:'search-empty'},'Tidak ada hasil yang cocok.'));}
     else matches.forEach(item=>results.append(h('button',{type:'button',class:'search-option'+(item.manual?' manual-option':''),role:'option',onclick:()=>onChoose(item.value,item)},item.manual?'✎  '+item.label:item.label)));
     results.style.display='block';
+    open();
   };
   input.addEventListener('focus',()=>{if(input.value===(selected||''))input.value='';update()});
   input.addEventListener('input',update);
+  input.addEventListener('keydown',e=>{if(e.key==='Escape'){e.preventDefault();close();input.blur();}});
   wrap.append(input,results);
   return wrap;
 }
